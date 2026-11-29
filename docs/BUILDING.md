@@ -68,6 +68,18 @@ The in-app updater (`saghi/updater.py`) reads the newest `v<number>` release. If
 
 The end-user installer `Install-Saghi-mac.command` downloads those parts with `curl` (32 parallel byte-range connections, because GitHub limits the speed of each single connection), verifies them, joins them and runs the bundled `install-saghi.command`.
 
+## Keeping macOS permissions across updates
+
+Updates rewrite files inside Saghi.app, so it is re-signed afterwards (`saghi/bundle_sign.py`). An ad-hoc signature is tied to the bundle's exact hash, so macOS then treats it as a new app and the Microphone, Accessibility and Input Monitoring permissions must be granted again. If the Mac has a code-signing certificate (any "Apple Development" identity works), opt in once:
+
+```bash
+security find-identity -v -p codesigning          # copy the 40-character SHA-1 of the identity
+echo <SHA-1> > ~/Library/Application\ Support/Saghi/signing_identity
+codesign --force -s <SHA-1> ~/Applications/Saghi.app
+```
+
+Then reset the three permissions (`tccutil reset Microphone|Accessibility|ListenEvent io.github.alpha2xyz.saghi-mac`) and grant them once. Later updates sign with the same certificate and the permissions stay. The file is local; never commit it.
+
 ## Running the tests
 
 The tests in `saghi-mac/dev/` are plain scripts (no pytest needed). Run them from `saghi-mac/`:
