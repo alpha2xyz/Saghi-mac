@@ -50,7 +50,7 @@ Guard rails (see class docstring on each for detail):
     event loop and crash the app.
 
 STATUS: the controller is the single source of truth for "what is Saghi
-doing right now", so the floating pill (ui/indicator.py) and the menu-bar
+doing right now", so the notch island (ui/notch.py) and the menu-bar
 icon (ui/tray.py) can never disagree. `_recompute_status()` derives one of
 disabled / recording / processing / error / loading / ready from three
 inputs -- the dictation toggle, the pill's own state (`state_changed`) and

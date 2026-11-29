@@ -18,7 +18,7 @@ open a little wider and a 40 pt strip taller, and shows what is happening:
   error       the label (orange) instead of the bars; closes after a while.
   discarded   closes at once with nothing new drawn (Esc).
 
-Drop-in replacement for `indicator.IndicatorWindow` as used by
+Drop-in replacement for the old floating pill (`IndicatorWindow`, removed) as used by
 `ui/dictation.py`: the same signals, show_*/hide_* methods and `state` values
 ("hidden", "recording", "processing", "error"). Pill-only knobs (style,
 colour, idle mode, anchor, glass) are accepted and ignored.

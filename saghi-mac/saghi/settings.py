@@ -59,7 +59,7 @@ page):
                                     (ui/macos_glass.py); applies at the next
                                     launch
     floating_pill_mode      str   "always" | "active", default "always" --
-                                    the floating status pill (ui/indicator.py)
+                                    the old floating pill (removed; kept so old settings.json files load)
                                     stays on screen, or shows only while
                                     dictating
     floating_pill_pos       [x, y] | None -- where the user dragged the pill

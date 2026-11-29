@@ -15,7 +15,7 @@ Microphone capture for live dictation (README_AR.md: "تسجيل لحظي من �
   - `cancel()` -- stop capture and discard the buffer (Esc-cancel path).
   - `level() -> (recent_samples, rms)` -- thread-safe tap for the UI's
     waveform: the last ~500ms of captured audio plus its RMS, polled by a
-    ~30fps QTimer in `ui/indicator.py`. Cheap (no resampling, no engine
+    ~30fps QTimer in `ui/notch.py`. Cheap (no resampling, no engine
     involvement) so it's safe to call from the Qt main thread at that rate.
 
 Deliberately has ZERO Qt dependency -- same convention as settings.py/
