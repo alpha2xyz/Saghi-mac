@@ -2,6 +2,17 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-11-29 - Empty or hallucinated takes no longer wipe the clipboard; old pill code removed; tidy-up (cloud + owner's Mac folder, branch `fix/empty-take-no-paste`)
+**Area:** `saghi/cleanup.py`, `saghi/ui/dictation.py`, `saghi/ui/indicator.py` (deleted), `dev/test_cleanup.py`, `dev/test_status_ui.py`, `dev/test_empty_result.py` (new), `CLAUDE.md`.
+
+- **Hallucinations:** on near-silent clips the model wrote «(تحذير حرق)» and «@@@فراغ» (seen 2026-11-24, not handled). `clean_transcript` now drops, at every level like tags: tokens starting with `@@`, and bracketed asides whose words are on a short known list (تحذير حرق، موسيقى، تصفيق، ضحك، صمت and English music/applause/laughter/silence). A real aside the user dictates, e.g. «(مثلًا الرياض)», and single-@ emails stay.
+- **Empty take bug:** when the text came back empty, `_on_transcribe_finished` still called `paste_text("")` (wiped the clipboard and sent Cmd+V) and saved a blank history row. Now it logs and goes back to idle. The fix above makes empty takes more common, so both go together.
+- **Tests:** test_cleanup 26/26 (6 new), new test_empty_result 15 checks (fails on the old code, passes now). Full Linux suite (27 files after the removal): every test passes except test_paste_unit (needs a Mac clipboard, expected).
+- **Tidy-up (owner's Mac folder, local only):** removed the leftover `.claude/worktrees/sharp-elion-014219` (identical to main), pruned its worktree entry, deleted the merged local branches `claude/sharp-elion-014219` and `fix/resign-after-update`, cleared `__pycache__` and `.DS_Store`. The merged branch `fix/resign-after-update` still exists on GitHub; delete it there when convenient.
+- **Dead code removed (owner's goal: stable and professional, daily use):** `ui/indicator.py` (~900 lines, the old floating pill, unused by the app), `dev/test_pill.py`, `dev/test_indicator_render.py` and their screenshots. `test_status_ui` used to spy on the old pill class while the app runs the notch island; it now spies on the real `NotchIsland` (145 pass) and checks that a click on the resting notch never opens Saghi (the owner's 2026-11-27 decision). The `floating_pill_*` settings stay so old settings.json files still load. Stale "pill" comments updated.
+- **CLAUDE.md:** new "stability first" rule and a "Cleaning up" section (delete merged branches and worktrees, delete unused code instead of switching it off, list deletions in STATUS).
+- **Next:** owner's yes to push + PR; then try a silent dictation on the Mac (nothing should paste, clipboard kept). Release v0.3.4 when the owner wants.
+
 ## 2026-11-28 - Light updates no longer break the app signature (branch `fix/resign-after-update`)
 **Area:** `saghi/bundle_sign.py` (new), `saghi/updater.py`, `dev/install_local.sh`, `packaging/install-saghi.command`, `.github/workflows/build-app.yml`, `dev/test_bundle_sign.py`.
 

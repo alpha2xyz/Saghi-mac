@@ -360,7 +360,7 @@ def openrouter_test_failure(error: str) -> str:
 
 # ---- live dictation (Phase 5) ---------------------------------------------
 
-# Floating recording indicator (ui/indicator.py). No text is shown during
+# Recording indicator (ui/notch.py). No text is shown during
 # the recording state itself -- just the live waveform, per README_AR.md
 # ("مؤشر صغير جدًا... موجة حقيقية"). Text only appears in the processing/
 # error states below.
@@ -382,7 +382,7 @@ INDICATOR_ERROR_GENERIC = "تعذّر الإملاء"
 # Tray menu toggle -- "Enable dictation" (checkable, default on per the task spec).
 TRAY_DICTATION_TOGGLE = "تفعيل الإملاء"
 
-# ---- floating status pill (ui/indicator.py) + menu-bar status ----------------
+# ---- notch island (ui/notch.py) + menu-bar status ----------------
 
 PILL_READY = "جاهز"
 PILL_LOADING = "جارٍ تحميل النموذج"

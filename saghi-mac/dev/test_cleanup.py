@@ -147,6 +147,42 @@ CASES = [
         "light",
         "آمل أن ينجح",
     ),
+    (
+        "none: a near-silent hallucination alone becomes empty",
+        "(تحذير حرق)",
+        "none",
+        "",
+    ),
+    (
+        "light: @@@ placeholder token is removed",
+        "@@@فراغ",
+        "light",
+        "",
+    ),
+    (
+        "light: hallucinated aside inside real text is removed, words kept apart",
+        "مرحبا (تحذير حرق) كيف الحال",
+        "light",
+        "مرحبا كيف الحال",
+    ),
+    (
+        "light: square-bracket [موسيقى] is removed",
+        "[موسيقى] السلام عليكم",
+        "light",
+        "السلام عليكم",
+    ),
+    (
+        "light: a real aside the user dictated stays",
+        "خذ مثال (مثلًا الرياض) وكمل",
+        "light",
+        "خذ مثال (مثلًا الرياض) وكمل",
+    ),
+    (
+        "light: an email address with a single @ stays",
+        "راسلني على a@b.com",
+        "light",
+        "راسلني على a@b.com",
+    ),
 ]
 
 

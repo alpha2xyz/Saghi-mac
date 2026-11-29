@@ -17,7 +17,7 @@ microphone, no hotkey listener, no real data dir:
      pill" toggle bound to settings, and the old constructor (no controller,
      no settings) still works.
 
-The pill (ui/indicator.py) and SF Symbols (ui/sf_symbols.py) are written in
+The notch island (ui/notch.py) and SF Symbols (ui/sf_symbols.py) are written in
 parallel with this feature; where the real module does not have the needed
 API yet, a small stand-in is used instead (the run says which).
 
@@ -116,7 +116,7 @@ from saghi import history, paths  # noqa: E402
 from saghi.engine import TranscribeResult  # noqa: E402
 from saghi.settings import SettingsManager  # noqa: E402
 from saghi.ui import dictation as dictation_module  # noqa: E402
-from saghi.ui import indicator as indicator_module  # noqa: E402
+from saghi.ui.notch import NotchIsland  # noqa: E402
 from saghi.ui import strings  # noqa: E402
 from saghi.ui.dictation import DictationController  # noqa: E402
 from saghi.ui.engine_status import EngineStatusBridge  # noqa: E402
@@ -128,71 +128,12 @@ _PILL_API = (
 )
 
 
-class _StubIndicator(QObject):
-    """Just enough of the new IndicatorWindow for the controller (no painting)."""
-
-    state_changed = Signal(str)
-    open_requested = Signal()
-    anchor_moved = Signal(int, int)
-    mode_change_requested = Signal(str)
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._state = "hidden"
-        self._visible = False
-        self._error_timer = QTimer(self)
-        self._error_timer.setSingleShot(True)
-        self._error_timer.timeout.connect(self.hide_indicator)
-
-    @property
-    def state(self) -> str:
-        return self._state
-
-    def _set_state(self, state: str) -> None:
-        if state != self._state:
-            self._state = state
-            self.state_changed.emit(state)
-
-    def set_style(self, style) -> None: ...
-    def set_color(self, color) -> None: ...
-    def set_idle_mode(self, mode) -> None: ...
-    def set_idle_status(self, status) -> None: ...
-    def set_anchor(self, point) -> None: ...
-    def set_glass_enabled(self, enabled) -> None: ...
-
-    def show_recording(self, level_fn) -> None:
-        self._error_timer.stop()
-        self._visible = True
-        self._set_state("recording")
-
-    def show_processing(self, text=None) -> None:
-        self._error_timer.stop()
-        self._visible = True
-        self._set_state("processing")
-
-    def show_error(self, message, auto_hide_ms=2500) -> None:
-        self._visible = True
-        self._set_state("error")
-        self._error_timer.start(auto_hide_ms)
-
-    def hide_indicator(self) -> None:
-        self._error_timer.stop()
-        self._set_state("hidden")
-
-    def hide(self) -> None:
-        self._visible = False
-
-    def isVisible(self) -> bool:  # noqa: N802 -- Qt naming
-        return self._visible
-
-
-_real_pill = indicator_module.IndicatorWindow
-_pill_is_real = all(hasattr(_real_pill, name) for name in _PILL_API)
-print(f"IndicatorWindow: {'real class' if _pill_is_real else 'stand-in (new API not there yet)'}")
-# The stand-in only existed while the pill was being written in parallel;
-# a real pill missing part of its API must fail here, not be papered over.
-assert _pill_is_real, f"IndicatorWindow is missing part of its API: {[n for n in _PILL_API if not hasattr(_real_pill, n)]}"
-_PillBase = _real_pill if _pill_is_real else _StubIndicator
+# The controller drives the notch island (ui/notch.py); spy on the real class.
+_real_pill = NotchIsland
+_missing = [n for n in _PILL_API if not hasattr(_real_pill, n)]
+assert not _missing, f"NotchIsland is missing part of the controller's API: {_missing}"
+_PillBase = _real_pill
+_pill_is_real = True
 
 
 class _SpyPill(_PillBase):
@@ -663,7 +604,7 @@ if _pill_is_real:
                                      Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
     pill.mouseReleaseEvent(QMouseEvent(QMouseEvent.Type.MouseButtonRelease, centre, glob, Qt.MouseButton.LeftButton,
                                        Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
-    check(opened_by_pill == [True], "a normal click at rest still opens Saghi")
+    check(opened_by_pill == [], "a click on the resting notch never opens Saghi (owner's decision, 2026-11-27)")
 
 # A failed first model load does not leave 'loading' on the pill and the menu bar forever.
 bad_engine = _FailingEngine()

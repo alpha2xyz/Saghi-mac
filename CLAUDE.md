@@ -10,6 +10,15 @@ Offline Arabic voice typing for Apple-silicon Macs (Python 3.12, PySide6, FastAP
 - **This repo is PUBLIC.** Notes, logs and tests must not carry personal details: no device or phone names, no home paths, emails or keys. Write "the owner's Mac" / "the owner's iPhone". Before every push run `bash ~/.claude/skills/new-project/scripts/check-repo.sh --public` from the repo root (on the owner's Mac) and fix what it lists.
 - **Before ending a session, update `docs/STATUS.md`** (what you tried, result, next step) and push.
 - Talk to the owner in Saudi Arabic, plain words; they are not an engineer.
+- **The owner uses Saghi every day: stability first.** Prefer the smallest change that fixes the problem, add a test that fails before the fix, run the full Linux suite before pushing, and never install unmerged work on the owner's Mac (only `install_local.sh` from `origin/main`).
+
+## Cleaning up (part of "done", every session)
+A session is not finished while it leaves things behind. Before ending:
+- Delete your branch once its PR is merged, locally and on GitHub. Keep unmerged work only as an `archive/*` tag.
+- Remove any worktree you created (`git worktree remove`, then `git worktree prune`), including `.claude/worktrees/*`.
+- Code the app no longer uses is deleted, not switched off with a flag, together with its tests (git history keeps it). If a flag is truly needed for a trial, write in STATUS.md when it gets removed.
+- No stray files: backups, patches, logs and screenshots either go in the repo (if work-related and free of personal details) or get deleted.
+- Say in your `docs/STATUS.md` entry what you deleted.
 
 ## Several sessions at once
 Cloud and Mac sessions may run at the same time on the same branch.
