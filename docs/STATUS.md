@@ -10,7 +10,9 @@ Newest first. Every session adds an entry before it ends.
 - **Fix (owner's Mac, done):** signed Saghi.app with the local developer certificate (its designated requirement names the certificate, not a hash), reset Microphone/Accessibility/Input Monitoring, owner re-granted; restart is clean (no permission warnings).
 - **Fix (code):** `bundle_sign.resign` now signs with the identity in `<data dir>/signing_identity` when that local file exists (opt-in, never in the repo), and falls back to ad-hoc with a warning if it fails. Without the file nothing changes. The owner's Mac has the file.
 - **Tests:** test_bundle_sign gains two cases (identity used; bad identity falls back to ad-hoc); fails on the old code, passes now.
-- **Next:** merge, then `install_local.sh --restart` and confirm no "not trusted" line without re-granting. Until then, do NOT run install_local.sh or a light update on the owner's Mac.
+- **Verified after merge (PR #17):** `install_local.sh --restart` installed 0.3.3.17, logged "re-signed with the configured identity", the requirement is certificate-based, and Saghi started with no permission warnings and no re-grant.
+- **Deleted:** branch `fix/stable-signing-identity` (local and GitHub).
+- **Next:** confirm a real dictation in the log (not done yet when this entry was written). The developer certificate expires yearly; when it is renewed, update `signing_identity` and grant once more.
 
 ## 2026-11-29 - Empty or hallucinated takes no longer wipe the clipboard; old pill code removed; tidy-up (cloud + owner's Mac folder, branch `fix/empty-take-no-paste`)
 **Area:** `saghi/cleanup.py`, `saghi/ui/dictation.py`, `saghi/ui/indicator.py` (deleted), `dev/test_cleanup.py`, `dev/test_status_ui.py`, `dev/test_empty_result.py` (new), `CLAUDE.md`.
