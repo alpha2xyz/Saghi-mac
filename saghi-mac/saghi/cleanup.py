@@ -17,6 +17,9 @@ Three levels, each a superset of the previous:
   medium -- light + collapse immediately-repeated words («يعني يعني» ->
             «يعني») + tidy double spaces and spaces before punctuation.
 
+Known model hallucinations on near-silent clips («(تحذير حرق)»,
+«@@@فراغ») are removed at every level, like tags.
+
 Conservative by design: every removal is a *standalone token* match
 (surrounded by whitespace/string edges), never a substring match, so real
 words that merely contain a filler-like substring (e.g. «مياه» contains
@@ -32,6 +35,19 @@ import re
 # stripped, at every level, including "none". Matched non-greedily so a
 # malformed/unclosed "<" doesn't eat the rest of the string.
 _TAG_RE = re.compile(r"\s*<[^<>]*>\s*")
+
+# Known model hallucinations on near-silent clips (seen in the owner's
+# history): subtitle-style asides in brackets such as «(تحذير حرق)» and
+# placeholder tokens such as «@@@فراغ». Like tags, these are never user
+# content, so they are removed at every level. Bracketed asides are only
+# removed when the words inside are on this list, so a real «(مثلًا)»
+# the user dictated stays.
+_HALLUCINATED_ASIDES = {
+    "تحذير حرق", "موسيقى", "موسيقى هادئة", "تصفيق", "ضحك", "صمت",
+    "music", "applause", "laughter", "silence",
+}
+_BRACKETED_RE = re.compile(r"\s*[(\[]\s*([^()\[\]]{1,40}?)\s*[)\]]\s*")
+_AT_PLACEHOLDER_RE = re.compile(r"\s*@{2,}\S*\s*")
 
 # Standalone Arabic filler words (exact token match only).
 _FILLER_AR = {"آه", "اه", "أه"}
@@ -74,6 +90,15 @@ def _strip_tags(text: str) -> str:
     # and never leaves a double space either. Pre-existing spacing
     # elsewhere in the string is left untouched -- that's medium's job.
     return _TAG_RE.sub(" ", text).strip()
+
+
+def _strip_hallucinations(text: str) -> str:
+    def aside(m: re.Match) -> str:
+        return " " if m.group(1).strip().lower() in _HALLUCINATED_ASIDES else m.group(0)
+
+    text = _BRACKETED_RE.sub(aside, text)
+    text = _AT_PLACEHOLDER_RE.sub(" ", text)
+    return text.strip()
 
 
 def _is_filler_token(token: str) -> bool:
@@ -131,6 +156,7 @@ def clean_transcript(text: str, level: str = "light") -> str:
         raise ValueError(f"Unknown cleanup level: {level!r} (expected none/light/medium)")
 
     text = _strip_tags(text)
+    text = _strip_hallucinations(text)
 
     if level == "none":
         return text

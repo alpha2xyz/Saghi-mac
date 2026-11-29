@@ -2,6 +2,16 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-11-29 - Empty or hallucinated takes no longer wipe the clipboard; local tidy-up (cloud + owner's Mac folder, branch `fix/empty-take-no-paste`)
+**Area:** `saghi/cleanup.py`, `saghi/ui/dictation.py`, `dev/test_cleanup.py`, `dev/test_empty_result.py` (new).
+
+- **Hallucinations:** on near-silent clips the model wrote «(تحذير حرق)» and «@@@فراغ» (seen 2026-11-24, not handled). `clean_transcript` now drops, at every level like tags: tokens starting with `@@`, and bracketed asides whose words are on a short known list (تحذير حرق، موسيقى، تصفيق، ضحك، صمت and English music/applause/laughter/silence). A real aside the user dictates, e.g. «(مثلًا الرياض)», and single-@ emails stay.
+- **Empty take bug:** when the text came back empty, `_on_transcribe_finished` still called `paste_text("")` (wiped the clipboard and sent Cmd+V) and saved a blank history row. Now it logs and goes back to idle. The fix above makes empty takes more common, so both go together.
+- **Tests:** test_cleanup 26/26 (6 new), new test_empty_result 15 checks (fails on the old code, passes now). Full Linux suite: every test passes except test_paste_unit (needs a Mac clipboard, expected).
+- **Tidy-up (owner's Mac folder, local only):** removed the leftover `.claude/worktrees/sharp-elion-014219` (identical to main), pruned its worktree entry, deleted the merged local branches `claude/sharp-elion-014219` and `fix/resign-after-update`, cleared `__pycache__` and `.DS_Store`. The merged branch `fix/resign-after-update` still exists on GitHub; delete it there when convenient.
+- **Seen, not changed:** `ui/indicator.py` (~900 lines, the old floating pill) is no longer used by the app, only by test_pill and test_indicator_render; `ui/dictation.py` docstrings still talk about "the pill". Candidate for removal if the owner agrees. The notch island also never opens now (`_ISLAND_OPENS = False`) but the controller still reads its states.
+- **Next:** owner's yes to push + PR; then try a silent dictation on the Mac (nothing should paste, clipboard kept). Release v0.3.4 when the owner wants.
+
 ## 2026-11-28 - Light updates no longer break the app signature (branch `fix/resign-after-update`)
 **Area:** `saghi/bundle_sign.py` (new), `saghi/updater.py`, `dev/install_local.sh`, `packaging/install-saghi.command`, `.github/workflows/build-app.yml`, `dev/test_bundle_sign.py`.
 

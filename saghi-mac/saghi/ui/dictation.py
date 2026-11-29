@@ -661,6 +661,17 @@ class DictationController(QObject):
             return
         settings = self._settings_manager.current
 
+        if not (result.text or "").strip():
+            # Nothing left to paste (silence, or only a model hallucination
+            # that cleanup removed). Pasting "" would wipe the user's
+            # clipboard and send a stray Cmd+V, and history would get a
+            # blank row, so just go back to idle.
+            logger.info("Nothing to paste after cleanup (raw text: %r) -- skipped", (result.raw_text or "")[:80])
+            self._pending_audio = None
+            self.indicator.hide_indicator()
+            self._busy = False
+            return
+
         paste_result = paste.paste_text(finish_dictation(result.text), autopaste=settings.autopaste)
         if settings.autopaste and not paste_result.pasted:
             logger.info(
