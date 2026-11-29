@@ -11,6 +11,13 @@ venv` makes `venv/bin/python3.12` an ABSOLUTE link to the install path, which
 codesign rejects ("invalid destination for symbolic link in bundle"), so those
 links are made relative first.
 
+An ad-hoc signature is pinned to the bundle's exact hash, so EVERY re-sign
+voids the permissions anyway. To keep them across updates, put a code-signing
+identity (its SHA-1 from `security find-identity -v -p codesigning`, or its
+name) in `<data dir>/signing_identity`. The app is then signed with that
+certificate, which macOS matches by certificate instead of by hash. Opt-in and
+local only (never in the repo); if signing with it fails, ad-hoc is used.
+
 Usage: python -m saghi.bundle_sign /path/to/Saghi.app
 """
 from __future__ import annotations
@@ -20,11 +27,23 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import List
+from typing import List, Optional
+
+from . import paths
 
 logger = logging.getLogger("saghi.bundle_sign")
 
 CODESIGN = "codesign"
+IDENTITY_FILE = "signing_identity"
+
+
+def configured_identity() -> Optional[str]:
+    """The local signing identity from `<data dir>/signing_identity`, or None for ad-hoc."""
+    try:
+        value = (paths.data_dir() / IDENTITY_FILE).read_text().strip()
+    except OSError:
+        return None
+    return value or None
 
 
 def fix_absolute_symlinks(app: Path) -> List[Path]:
@@ -52,27 +71,41 @@ def fix_absolute_symlinks(app: Path) -> List[Path]:
 
 
 def resign(app: Path) -> bool:
-    """Fix symlinks, re-sign ad-hoc, verify. Returns True when the signature verifies."""
+    """Fix symlinks, re-sign (configured identity, else ad-hoc), verify. True when it verifies."""
     app = Path(app)
     fixed = fix_absolute_symlinks(app)
     if fixed:
         logger.info("Made %d bundle symlink(s) relative: %s", len(fixed), [str(p) for p in fixed])
+    identity = configured_identity()
+    if identity and _sign(app, identity):
+        logger.info("App re-signed with the configured identity: %s", app)
+        return True
+    if identity:
+        logger.warning("WARNING: signing with the configured identity failed; falling back to "
+                       "ad-hoc (macOS will ask for the permissions again)")
+    if not _sign(app, "-"):
+        return False
+    logger.info("App re-signed and signature verified: %s", app)
+    return True
+
+
+def _sign(app: Path, identity: str) -> bool:
+    """codesign `app` with `identity` ("-" = ad-hoc) and verify. True when it verifies."""
     try:
-        sign = subprocess.run([CODESIGN, "--force", "-s", "-", str(app)],
-                              capture_output=True, text=True)
+        sign = subprocess.run([CODESIGN, "--force", "-s", identity, str(app)],
+                              capture_output=True, text=True, timeout=120)
         if sign.returncode != 0:
             logger.warning("WARNING: re-signing %s failed: %s", app, sign.stderr.strip())
             return False
         check = subprocess.run([CODESIGN, "--verify", "--strict", str(app)],
-                               capture_output=True, text=True)
-    except OSError as exc:
+                               capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as exc:
         logger.warning("WARNING: codesign could not run (%s); the app signature may be broken", exc)
         return False
     if check.returncode != 0:
         logger.warning("WARNING: app signature does not verify after update -- macOS may block "
                        "the microphone and keyboard permissions: %s", check.stderr.strip())
         return False
-    logger.info("App re-signed and signature verified: %s", app)
     return True
 
 

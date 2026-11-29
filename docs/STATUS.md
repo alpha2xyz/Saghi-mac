@@ -2,6 +2,16 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-11-29 - Permissions lost after every install; sign with a stable identity (owner's Mac, branch `fix/stable-signing-identity`)
+**Area:** `saghi/bundle_sign.py`, `dev/test_bundle_sign.py`, `docs/BUILDING.md`.
+
+- **Symptom:** Saghi stopped working after another session ran `install_local.sh` at 11:41. The startup log said "This process is not trusted!" and Accessibility + Input Monitoring missing.
+- **Cause:** the 2026-11-28 fix re-signs the app ad-hoc after every update. An ad-hoc signature is pinned to the bundle's exact hash, so each re-sign makes every macOS permission stale. So every update loses the permissions, by design.
+- **Fix (owner's Mac, done):** signed Saghi.app with the local developer certificate (its designated requirement names the certificate, not a hash), reset Microphone/Accessibility/Input Monitoring, owner re-granted; restart is clean (no permission warnings).
+- **Fix (code):** `bundle_sign.resign` now signs with the identity in `<data dir>/signing_identity` when that local file exists (opt-in, never in the repo), and falls back to ad-hoc with a warning if it fails. Without the file nothing changes. The owner's Mac has the file.
+- **Tests:** test_bundle_sign gains two cases (identity used; bad identity falls back to ad-hoc); fails on the old code, passes now.
+- **Next:** merge, then `install_local.sh --restart` and confirm no "not trusted" line without re-granting. Until then, do NOT run install_local.sh or a light update on the owner's Mac.
+
 ## 2026-11-29 - Empty or hallucinated takes no longer wipe the clipboard; old pill code removed; tidy-up (cloud + owner's Mac folder, branch `fix/empty-take-no-paste`)
 **Area:** `saghi/cleanup.py`, `saghi/ui/dictation.py`, `saghi/ui/indicator.py` (deleted), `dev/test_cleanup.py`, `dev/test_status_ui.py`, `dev/test_empty_result.py` (new), `CLAUDE.md`.
 
