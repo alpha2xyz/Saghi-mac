@@ -2,6 +2,15 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-05 - Live capture helper prototype (mic + computer's sound, branch `claude/live-capture-proto-f626cc`)
+**Area:** `saghi-mac/native/saghi-capture/` (new), `docs/LIVE_CAPTURE.md` (new). Not wired into the app or the build workflow.
+
+- **What:** standalone Swift helper `saghi-capture` (swiftc, no Xcode project): `record --dir DIR` writes `me.wav` (mic, AVAudioEngine, no voice processing) and `them.wav` (Core Audio process tap, macOS 14.4+), 16 kHz mono 16-bit, one clock, silence for gaps, header fsynced every 5 s; JSON lines on stdout (levels, warnings); `devices` lists inputs.
+- **Result on the owner's Mac:** 20 s run with a looping system sound: `them.wav` has the sound, both files 20.217 s; `kill -9` keeps the audio; `mic_check.py` works during recording (no exclusive mic grab). No permission prompt appeared.
+- **Not tried:** a real Zoom/Meet/Teams call, denied permission behaviour, headset switching. Without headphones the mic also hears the speakers.
+- **Next:** wire start/stop from the Meetings page, transcribe both tracks, label me/them, bundle the helper and add usage strings to the app's Info.plist (see `docs/LIVE_CAPTURE.md`).
+- **Deleted:** nothing; test recordings were in the session scratch folder only.
+
 ## 2026-11-29 - Permissions lost after every install; sign with a stable identity (owner's Mac, branch `fix/stable-signing-identity`)
 **Area:** `saghi/bundle_sign.py`, `dev/test_bundle_sign.py`, `docs/BUILDING.md`.
 
