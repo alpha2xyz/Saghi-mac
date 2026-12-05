@@ -2,6 +2,17 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-05 - Learning dictionary (suggest, then approve) (branch `claude/vocab-learn-abeda3`)
+**Area:** `saghi/vocab_store.py` (new), `saghi/vocabulary.py`, `saghi/gguf_engine.py`, `saghi/ui/vocabulary_page.py` (new), `dev/test_vocab_store.py` (new).
+
+- **What:** `learn(before, after)` aligns a correction word by word and records 1-1, 1-2 and 2-1 replacements as suggestions in `vocab_rules` / `vocab_examples` (schema from the shared meetings contract). Punctuation, diacritic, alef/ta-marbuta, و/ال and spacing-only edits are ignored. Nothing is ever auto-approved.
+- **Apply:** `approved_vocabulary()` merges approved rules with `vocabulary.txt` (file wins, file never written). `Vocabulary.load_merged()` is the safe entry point: any DB error falls back to `load()`. The GGUF engine (dictation and file jobs) now uses it, and re-reads at each transcription so an approval applies at once. With no approved rules the result equals the old behaviour.
+- **Safety:** rules whose heard word is in a built-in list of ~300 common Arabic words carry `common=True`; the page shows a warning. `similar_clusters()` groups near spellings (edit distance 2, same first letter) for a "same word?" hint.
+- **Page:** `VocabularyPage` (suggestions by hits with example, approve/archive/delete, approved list, add word) and `offer_learn(parent, before, after)`. NOT wired into the main window: the parent wires it after merge.
+- **Tests:** `dev/test_vocab_store.py` (alignment, no-ops, approve then apply, file wins, DB-error fallback, page smoke). Full suite passes except `test_gui_apiserver.py` ("engine state is cold"), which fails identically on the base commit (pre-existing, not looked into) and the Mac-only tests not run here.
+- **Next:** parent wires the page into the sidebar and calls `offer_learn` where a user edits a transcript; multi-word rules are stored but not applied (matcher is single-word).
+- **Deleted:** nothing.
+
 ## 2026-11-29 - Permissions lost after every install; sign with a stable identity (owner's Mac, branch `fix/stable-signing-identity`)
 **Area:** `saghi/bundle_sign.py`, `dev/test_bundle_sign.py`, `docs/BUILDING.md`.
 

@@ -46,6 +46,7 @@ import numpy as np
 import soundfile as sf
 
 from .engine import SaghiEngine, TranscribeResult
+from .vocabulary import Vocabulary
 
 logger = logging.getLogger("saghi.gguf_engine")
 
@@ -210,9 +211,7 @@ class GgufEngine:
                 raise GgufEngineError(f"transcribe-cli not found ({cli}); set SAGHI_GGUF_CLI")
             if model is None or not model.exists():
                 raise GgufEngineError(f"GGUF model not found ({model}); set SAGHI_GGUF_MODEL")
-            from .vocabulary import Vocabulary
-
-            self._vocab = Vocabulary.load(self._vocab_arg)
+            self._vocab = Vocabulary.load_merged(self._vocab_arg)
             self.cli_path, self.model_path = cli, model
             self.device = "metal"
             self.stack_path = "gguf"
@@ -299,7 +298,8 @@ class GgufEngine:
         joined = " ".join(t.strip() for t, _ in results if t and t.strip())
         raw = strip_hesitation(joined)
         if self._vocab is not None:
-            raw = self._vocab.apply(raw)
+            # re-read so rules approved since load apply at once; falls back to the file
+            raw = Vocabulary.load_merged(self._vocab_arg).apply(raw)
         return raw
 
     def _result(self, raw_text, language, duration_s, inference_s, cleanup_level) -> TranscribeResult:

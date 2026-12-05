@@ -74,6 +74,20 @@ class Vocabulary:
         except (OSError, UnicodeDecodeError):
             return cls()
 
+    @classmethod
+    def load_merged(cls, path: Optional[Union[str, Path]] = None) -> "Vocabulary":
+        """File rules plus the user's approved learned rules (vocab_store).
+
+        Never raises: on any database problem it returns exactly `load(path)`,
+        so dictation cannot fail because of the learning dictionary.
+        """
+        try:
+            from . import vocab_store
+
+            return vocab_store.approved_vocabulary(path)
+        except Exception:
+            return cls.load(path)
+
     def _fix(self, m: re.Match) -> str:
         word = m.group(0)
         n = normalize(word)
