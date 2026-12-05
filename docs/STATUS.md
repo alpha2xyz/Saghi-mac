@@ -2,6 +2,16 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-05 - Everything squashed into one PR (#24, branch `feat/meetings-dictionary-redesign`)
+**Area:** whole repo (one squash of the meetings, dictionary, minutes, models page, API token, window redesign and sound work).
+
+- The owner tried 0.3.3.50 daily-use build and said go. All local branches were checked to be inside the squash before it was made.
+- Before the squash: invented words replace business-like ones in `dev/test_vocab_store.py`; README text and screenshots now show the new window, meetings and dictionary; 11 unused screenshots deleted.
+- `check-repo.sh --public`: OK. Dev suite with the app's Python: 37/37.
+- Deleted: worktrees `integration`, `live-capture-proto-f626cc`, `meetings-core-d1ad31`, `ui-layout`; local branches of all earlier session work; remote branches `claude/{api-token,live-capture-proto,llm-minutes,meetings-core,vocab-learn}-*`.
+- Outside the repo: the owner's WhatsApp digest script and an agent note now send the API token (they got 401 since the token build was installed).
+- Next: merge #24 when CI is green, install from main with `install_local.sh --restart`, delete the feature branch and the last worktree.
+
 ## 2026-12-05 - Start and stop tones now match Hermes (branch `claude/ui-redesign-de390f`, local only, installed on the owner's Mac as 0.3.3.49)
 **Area:** `saghi/ui/sounds.py`, `saghi/ui/assets/sounds/stop.wav`, `dev/make_sounds.py`, new `dev/test_sounds.py`.
 
