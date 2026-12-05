@@ -3,7 +3,9 @@ Short feedback sounds for dictation (settings.py's `sound_feedback`):
 recording started, recording stopped, recording discarded, and failure.
 
 The tones are Saghi's own, synthesized by `dev/make_sounds.py` into
-`ui/assets/sounds/` (soft sine plucks, ~0.2 s). Each is played with `afplay`
+`ui/assets/sounds/`: the start tone is a short rising ding (G5 -> C6) and
+the stop tone a warm two-note chime (~1.4 s, E4 -> C4), the same pair the
+Hermes desktop app uses; discard and error are soft sine plucks (~0.2 s). Each is played with `afplay`
 in a detached child process -- never blocks the UI thread and needs no audio
 library. Volumes are low on purpose so the start tone does not bleed into
 the recording.
@@ -31,7 +33,7 @@ DISCARD = "discard"
 ERROR = "error"
 DONE = ""  # silent, see module docstring
 
-_VOLUMES = {START: "0.36", STOP: "0.32", DISCARD: "0.15", ERROR: "0.3"}
+_VOLUMES = {START: "0.36", STOP: "0.5", DISCARD: "0.15", ERROR: "0.3"}
 
 
 def path_for(name: str) -> Path:

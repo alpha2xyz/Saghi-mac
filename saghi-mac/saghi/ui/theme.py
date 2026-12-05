@@ -77,7 +77,10 @@ def is_dark() -> bool:
 def accent_color() -> str:
     app = QGuiApplication.instance()
     if sys.platform == "darwin" and app is not None:
-        return app.palette().color(QPalette.ColorRole.Highlight).name()
+        # The accent colour of System Settings. Not Highlight: that is the pale
+        # text-selection tint, and white text on it cannot be read.
+        role = getattr(QPalette.ColorRole, "Accent", QPalette.ColorRole.Highlight)
+        return app.palette().color(role).name()
     return _FALLBACK_ACCENT
 
 
@@ -144,42 +147,72 @@ def stylesheet(glass: bool = False) -> str:
     font-weight: 700;
     color: {t.text};
 }}
-#versionLabel {{
-    font-size: {fs(11)}px;
-    color: {t.text_secondary};
-}}
-QListWidget#nav {{
-    background: transparent;
-    border: none;
-    outline: none;
-    font-size: {fs(13)}px;
-    color: {t.text};
-}}
-QListWidget#nav::item {{
-    padding: 7px 10px;
-    border-radius: 8px;
-    margin: 1px 10px;
-    color: {t.text};
-}}
-QListWidget#nav::item:hover:!selected {{
-    background: {t.hover};
-}}
-QListWidget#nav::item:selected {{
-    background: {t.accent};
-    color: {t.accent_text};
-}}
 #statusChip {{
     font-size: {fs(12)}px;
     color: {t.text_secondary};
 }}
-#pageTitle {{
-    font-size: {fs(22)}px;
-    font-weight: 700;
+#windowToolbar {{
+    background: {t.window};
+}}
+#toolbarTitle {{
+    font-size: {fs(15)}px;
+    font-weight: 600;
     color: {t.text};
 }}
-#pageSubtitle {{
+QToolButton#toolbarButton {{
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 5px 7px;
+    color: {t.text};
+    font-size: {fs(13)}px;
+}}
+QToolButton#toolbarButton:hover {{
+    background: {t.hover};
+}}
+QToolButton#toolbarButton:pressed, QToolButton#toolbarButton:open {{
+    background: {"rgba(255, 255, 255, 28)" if t.dark else "rgba(0, 0, 0, 22)"};
+}}
+QToolButton#toolbarButton:disabled {{
+    color: {t.text_secondary};
+}}
+QToolButton#toolbarButton::menu-indicator {{
+    image: none;
+    width: 0px;
+}}
+#segmented {{
+    background: {"rgba(255, 255, 255, 18)" if t.dark else "rgba(0, 0, 0, 14)"};
+    border-radius: 8px;
+}}
+QPushButton#segment {{
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 2px 14px;
+    min-height: 20px;
+    color: {t.text};
+    font-size: {fs(13)}px;
+}}
+QPushButton#segment:checked {{
+    background: {"rgba(255, 255, 255, 46)" if t.dark else "#FFFFFF"};
+    font-weight: 600;
+}}
+#pageCaption {{
     font-size: {fs(12)}px;
     color: {t.text_secondary};
+    padding: 0px 4px;
+}}
+#badge {{
+    background: {t.accent};
+    color: {t.accent_text};
+    border-radius: 8px;
+    padding: 0px 6px;
+    font-size: {fs(11)}px;
+    font-weight: 600;
+}}
+#warningText {{
+    font-size: {fs(11)}px;
+    color: {"#FF9F0A" if t.dark else "#B25000"};
 }}
 #sectionTitle {{
     font-size: {fs(13)}px;
@@ -259,10 +292,30 @@ QScrollArea#pageScroll, QScrollArea#pageScroll > QWidget > QWidget#scrollBody {{
     background: transparent;
     border: none;
 }}
-QListWidget#historyList {{
+QListWidget#historyList, QListWidget#cardList {{
     background: transparent;
     border: none;
     outline: none;
+}}
+QListWidget#cardList::item {{
+    padding: 7px 10px;
+    border-radius: 8px;
+    color: {t.text};
+}}
+QListWidget#cardList::item:hover {{
+    background: {t.hover};
+}}
+QListWidget#cardList::item:selected {{
+    background: {"rgba(255, 255, 255, 24)" if t.dark else "rgba(0, 0, 0, 16)"};
+    color: {t.text};
+}}
+QPlainTextEdit#lineEditor {{
+    background: {"rgba(255, 255, 255, 16)" if t.dark else "#FFFFFF"};
+    border: 0.5px solid {"rgba(255, 255, 255, 26)" if t.dark else "rgba(0, 0, 0, 30)"};
+    border-radius: 6px;
+    padding: 4px 6px;
+    color: {t.text};
+    font-size: {fs(14)}px;
 }}
 QProgressBar {{
     border: none;

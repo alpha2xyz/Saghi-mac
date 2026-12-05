@@ -1,8 +1,13 @@
 """
-Main window: a small macOS-style utility window. A sidebar (on the visual
-right in RTL) with three pages (Home, Configuration, History), the engine
-status dot at its foot, and calm rounded cards for content. The file
-transcription page opens from Configuration as a separate small dialog.
+Main window (design: docs/UI_DESIGN.md): a sidebar on the reading side (the
+right in Arabic) and, beside it, a toolbar row over the page in front.
+
+  toolbar row   sidebar toggle, the page's title, the page's own actions
+  sidebar       the pages from pages.PAGES, Settings at the foot, engine status
+
+Pages are not named here: the window builds whatever pages.PAGES lists, so a
+new page is one entry there. Each page widget is also reachable by the name
+its entry gives it (`home_page`, `meetings_page`, ...).
 
 There is no menu-bar icon and no Dock icon: the window is opened from the
 notch island or by launching Saghi again, and closing it only hides it.
@@ -14,53 +19,27 @@ built in plain "sidebar first, then content" order.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QEasingCurve, QEvent, Qt, QVariantAnimation, Signal
+from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QDialog,
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from .. import __version__
-from . import strings, theme, widgets
+from . import pages, strings, theme, widgets
 from .engine_status import EngineStatusBridge
-from .filejob_page import FileJobPage
-from .history_page import HistoryPage
-from .home_page import HomePage
 from .settings_page import SettingsPage
 from .sidebar import SidebarNav
 
-_SIDEBAR_WIDTH = 168
-
-
-class _PageFrame(QWidget):
-    """A page under its large title + subtitle."""
-
-    def __init__(self, title: str, subtitle: str, page: QWidget) -> None:
-        super().__init__()
-        v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(0)
-        head = QWidget()
-        hv = QVBoxLayout(head)
-        hv.setContentsMargins(24, 14, 24, 8)
-        hv.setSpacing(2)
-        self.title = widgets.label(title, "pageTitle")
-        self.subtitle = widgets.label(subtitle, "pageSubtitle")
-        hv.addWidget(self.title)
-        hv.addWidget(self.subtitle)
-        self.subtitle.setVisible(bool(subtitle))
-        v.addWidget(head)
-        v.addWidget(page, 1)
-
-    def set_titles(self, title: str, subtitle: str) -> None:
-        self.title.setText(title)
-        self.subtitle.setText(subtitle)
-        self.subtitle.setVisible(bool(subtitle))
+_SIDEBAR_WIDTH = 176
+_TOOLBAR_HEIGHT = 44
+# Below this window width the sidebar folds away on its own, so the page in
+# front keeps the room; the toggle button brings it back at any width.
+_AUTO_COLLAPSE_WIDTH = 760
 
 
 class MainWindow(QMainWindow):
@@ -85,8 +64,8 @@ class MainWindow(QMainWindow):
     def __init__(self, settings_manager, engine, engine_status: EngineStatusBridge, parent=None):
         super().__init__(parent)
         self.setWindowTitle(strings.APP_TITLE)
-        self.resize(680, 560)
-        self.setMinimumSize(600, 480)
+        self.resize(820, 600)
+        self.setMinimumSize(440, 420)
 
         central = QWidget()
         body_layout = QHBoxLayout(central)
@@ -99,12 +78,13 @@ class MainWindow(QMainWindow):
         self.sidebar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.sidebar.setFixedWidth(_SIDEBAR_WIDTH)
         side = QVBoxLayout(self.sidebar)
-        side.setContentsMargins(0, 16, 0, 12)
+        side.setContentsMargins(0, 0, 0, 12)
         side.setSpacing(0)
 
         brand = QWidget()
+        brand.setFixedHeight(_TOOLBAR_HEIGHT + 8)  # lines up with the toolbar row beside it
         bh = QHBoxLayout(brand)
-        bh.setContentsMargins(16, 0, 16, 12)
+        bh.setContentsMargins(16, 0, 16, 0)
         bh.setSpacing(8)
         self._logo = QLabel()
         from .tray import _ICON_PATH
@@ -112,7 +92,7 @@ class MainWindow(QMainWindow):
         logo_px = QPixmap(str(_ICON_PATH))
         if not logo_px.isNull():
             logo_px.setDevicePixelRatio(2.0)
-            self._logo.setPixmap(logo_px.scaled(48, 48, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            self._logo.setPixmap(logo_px.scaled(44, 44, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
         bh.addWidget(self._logo)
         bh.addWidget(widgets.label(strings.APP_TITLE, "appName"))
         bh.addStretch()
@@ -120,10 +100,11 @@ class MainWindow(QMainWindow):
 
         self.nav = SidebarNav()
         side.addWidget(self.nav, 1)
+        side.addSpacing(6)
 
         local_row = QWidget()
         lh = QHBoxLayout(local_row)
-        lh.setContentsMargins(18, 6, 18, 2)
+        lh.setContentsMargins(18, 4, 18, 2)
         lh.setSpacing(8)
         self.local_dot = widgets.StatusDot()
         self.local_dot.set_state("local")
@@ -147,11 +128,7 @@ class MainWindow(QMainWindow):
         sh.addStretch()
         side.addWidget(status_row)
 
-        version = widgets.label(strings.version_label(__version__), "versionLabel")
-        version.setContentsMargins(18, 2, 18, 0)
-        side.addWidget(version)
-
-        # ---- pages -------------------------------------------------------------
+        # ---- content: toolbar row over the pages ---------------------------------
         content = QWidget()
         content.setObjectName("contentArea")
         content.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -159,35 +136,52 @@ class MainWindow(QMainWindow):
         cv.setContentsMargins(0, 0, 0, 0)
         cv.setSpacing(0)
 
+        self.toolbar = QWidget()
+        self.toolbar.setObjectName("windowToolbar")
+        self.toolbar.setFixedHeight(_TOOLBAR_HEIGHT)
+        th = QHBoxLayout(self.toolbar)
+        # The sidebar is on the right in an RTL window, so the symbol is the right-hand one.
+        rtl = self.layoutDirection() == Qt.LayoutDirection.RightToLeft
+        # Margins are physical in Qt: small beside the sidebar, the page margin at the far edge.
+        th.setContentsMargins(*((20, 6, 10, 0) if rtl else (10, 6, 20, 0)))
+        th.setSpacing(8)
+        self.sidebar_toggle = widgets.IconButton("sidebar.right" if rtl else "sidebar.left", strings.SIDEBAR_TOGGLE_TIP, size=18)
+        self.sidebar_toggle.clicked.connect(lambda: self.set_sidebar_open(not self._sidebar_open, by_user=True))
+        th.addWidget(self.sidebar_toggle)
+        self.bars = QStackedWidget()  # one PageBar per page, switched with the page
+        th.addWidget(self.bars, 1)
+        cv.addWidget(self.toolbar)
+
         self.pages = widgets.FadeStack()
         cv.addWidget(self.pages)
 
-        self.home_page = HomePage(settings_manager)
-        self.history_page = HistoryPage()
-        self.filejob_page = FileJobPage(engine, engine_status, settings_manager=settings_manager)
-        self.settings_page = SettingsPage(settings_manager)
-        self.settings_page.history_cleared.connect(self.history_page.refresh)
+        # Every settings control lives in SettingsPage; pages.PAGES lists its groups.
+        self.settings_page = SettingsPage(settings_manager, self)
+        self.settings_page.hide()  # never shown itself; its groups are pages
         self.settings_page.quit_requested.connect(self.quit_requested.emit)
-        self.settings_page.filejob_requested.connect(self.show_filejob)
-        self.home_page.restart_requested.connect(self.restart_requested.emit)
 
-        # File transcription lives in its own small dialog, opened from Configuration.
-        self.filejob_dialog = QDialog(self)
-        self.filejob_dialog.setWindowTitle(strings.FILEJOB_WINDOW_TITLE)
-        self.filejob_dialog.resize(560, 520)
-        fv = QVBoxLayout(self.filejob_dialog)
-        fv.setContentsMargins(0, 8, 0, 0)
-        fv.addWidget(self.filejob_page)
-
-        self._settings_frame = _PageFrame(strings.SETTINGS_SECTION_DICTATION, strings.SETTINGS_SUBTITLE_DICTATION, self.settings_page)
+        self._ctx = pages.Context(settings_manager, engine, engine_status, self)
+        self._specs = {}
+        self._widgets = {}
         self._page_index = {}
-        for key, frame in (
-            ("home", _PageFrame(strings.NAV_HOME, strings.PAGE_HOME_SUBTITLE, self.home_page)),
-            ("settings", self._settings_frame),
-            ("history", _PageFrame(strings.NAV_HISTORY, strings.PAGE_HISTORY_SUBTITLE, self.history_page)),
-        ):
-            self._page_index[key] = self.pages.count()
-            self.pages.addWidget(frame)
+        for spec in pages.PAGES:
+            widget = spec.build(self._ctx)
+            if spec.attr:
+                setattr(self, spec.attr, widget)
+            bar = getattr(widget, "bar", None)
+            if bar is None:
+                bar = widgets.PageBar(spec.title)
+            self._specs[spec.key] = spec
+            self._widgets[spec.key] = widget
+            self._page_index[spec.key] = self.pages.count()
+            self.pages.addWidget(widget)
+            self.bars.addWidget(bar)
+            changed = getattr(widget, "changed", None)
+            if changed is not None:
+                changed.connect(self.refresh_badges)
+
+        self.settings_page.history_cleared.connect(self.history_page.refresh)
+        self.models_page.restart_requested.connect(self.restart_requested.emit)
 
         self.nav.navigated.connect(self.navigate)
         self.nav.select("home", emit=False)
@@ -196,13 +190,54 @@ class MainWindow(QMainWindow):
         body_layout.addWidget(content, 1)
         self.setCentralWidget(central)
 
+        self._sidebar_open = True
+        self._sidebar_user_choice = None  # None = follow the window width
+        self._sidebar_anim = QVariantAnimation(self)
+        self._sidebar_anim.setDuration(180)
+        self._sidebar_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._sidebar_anim.valueChanged.connect(lambda w: self.sidebar.setFixedWidth(int(w)))
+
+        # The standard macOS shortcut for an app's settings (Saghi has no menu bar to hold it).
+        QShortcut(QKeySequence(QKeySequence.StandardKey.Preferences), self, activated=lambda: self.navigate("settings"))
+
         self._apply_theme()
+        self.refresh_badges()
         engine_status.status_changed.connect(self._on_engine_status_changed)
 
-    def show_filejob(self) -> None:
-        self.filejob_dialog.show()
-        self.filejob_dialog.raise_()
-        self.filejob_dialog.activateWindow()
+    # ---- sidebar fold ----------------------------------------------------------
+
+    @property
+    def sidebar_open(self) -> bool:
+        return self._sidebar_open
+
+    def set_sidebar_open(self, on: bool, by_user: bool = False, animate: bool = True) -> None:
+        if by_user:
+            # A click wins until the window crosses the auto-fold width again.
+            self._sidebar_user_choice = on
+        if on == self._sidebar_open:
+            return
+        self._sidebar_open = on
+        target = _SIDEBAR_WIDTH if on else 0
+        self._sidebar_anim.stop()
+        if animate and self.isVisible():
+            self._sidebar_anim.setStartValue(self.sidebar.width())
+            self._sidebar_anim.setEndValue(target)
+            self._sidebar_anim.start()
+        else:
+            self.sidebar.setFixedWidth(target)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt API name)
+        super().resizeEvent(event)
+        narrow = event.size().width() < _AUTO_COLLAPSE_WIDTH
+        was_narrow = event.oldSize().width() < _AUTO_COLLAPSE_WIDTH if event.oldSize().isValid() else None
+        if was_narrow is not None and narrow != was_narrow:
+            self._sidebar_user_choice = None  # crossing the line resets a manual choice
+        if self._sidebar_user_choice is None:
+            self.set_sidebar_open(not narrow, animate=was_narrow is not None)
+
+    def set_dictation_busy_check(self, check) -> None:
+        """`check()` is True while a dictation is recording/processing: meeting imports wait for it."""
+        self.meetings_page.set_busy_check(check)
 
     def restyle(self) -> None:
         """Re-apply the stylesheet after a theme input changed (e.g. the interface font)."""
@@ -213,32 +248,36 @@ class MainWindow(QMainWindow):
     def _apply_theme(self) -> None:
         self.setStyleSheet("")
         self.setStyleSheet(theme.stylesheet())
-        self.nav.restyle()
+        # Anything that tints its own icons or paints with theme colours.
+        for widget in self.findChildren(QWidget):
+            restyle = getattr(widget, "restyle", None)
+            if callable(restyle):
+                restyle()
 
     # ---- navigation / status -----------------------------------------------
 
-    _SECTION_TITLES = {
-        "dictation": (strings.SETTINGS_SECTION_DICTATION, strings.SETTINGS_SUBTITLE_DICTATION),
-        "text": (strings.SETTINGS_SECTION_TEXT, strings.SETTINGS_SUBTITLE_TEXT),
-        "app": (strings.SETTINGS_SECTION_APP, strings.SETTINGS_SUBTITLE_APP),
-    }
+    @property
+    def title_label(self) -> QLabel:
+        """The title shown in the toolbar for the page in front."""
+        return self.bars.currentWidget().title
 
     def navigate(self, key: str) -> None:
-        """Show a page: "home", "history" or "settings.<dictation|text|app>"."""
+        """Show a page by its key in pages.PAGES (older keys are mapped by pages.resolve)."""
+        key = pages.resolve(key)
         if self.nav.current != key:
             self.nav.select(key, emit=False)
-        top, _, section = key.partition(".")
-        if top == "settings":
-            section = section or "dictation"
-            self._settings_frame.set_titles(*self._SECTION_TITLES[section])
-            self.settings_page.show_section(section)
-            if section == "app":
-                self.settings_page.refresh_history_count()
-        self.pages.setCurrentIndex(self._page_index[top])
-        if top == "home":
-            self.home_page.refresh(count_up=True)
-        elif top == "history":
-            self.history_page.refresh()
+        index = self._page_index[key]
+        self.bars.setCurrentIndex(index)
+        self.pages.setCurrentIndex(index)
+        spec = self._specs[key]
+        if spec.on_show is not None:
+            spec.on_show(self._ctx, self._widgets[key])
+        self.refresh_badges()
+
+    def refresh_badges(self) -> None:
+        for spec in pages.PAGES:
+            if spec.badge is not None:
+                self.nav.set_badge(spec.key, spec.badge())
 
     def _on_engine_status_changed(self, state: str, device: str, stack_path: str) -> None:
         self.status_chip.setText(strings.format_engine_status(state, device))

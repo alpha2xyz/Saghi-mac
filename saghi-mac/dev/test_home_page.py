@@ -19,7 +19,7 @@ from PySide6.QtGui import QColor, QPalette  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from saghi import history, settings  # noqa: E402
-from saghi.ui import home_page, strings, theme  # noqa: E402
+from saghi.ui import strings, theme  # noqa: E402
 from saghi.ui.home_page import HomePage, compute_stats  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
@@ -108,39 +108,15 @@ check("§" in page.hotkey_cap.text(), "a custom single-key hotkey shows on the k
 sm.update(hotkey="alt_r")
 check("Right" in page.hotkey_cap.text() and "⌥" in page.hotkey_cap.text(), "a right-side modifier shows on the key-cap")
 
-# engine choice: two GGUF variants, Fast = Q6_K, Full = Q8_0
+# engine choice (the picker itself lives on the Models page: dev/test_models_page.py)
 from saghi import engines
 _real_pa = engines.pytorch_available
 engines.pytorch_available = lambda: False
-home_page.gguf_available = lambda gguf_model="": True
-home_page.full_available = lambda: True
-sm.update(engine="gguf", gguf_variant="fast")
-page = HomePage(sm)
-check(not page._full_row.isHidden(), "the Full row shows when the Q8 file is available")
-check(page.fast_radio.isChecked() and not page.full_radio.isChecked(), "starts on Fast (default variant)")
-check(page.restart_row.isHidden(), "no restart note before a change")
-restarts = []
-page.restart_requested.connect(lambda: restarts.append(1))
-page.full_radio.setChecked(True)
-check(sm.current.engine == "gguf" and sm.current.gguf_variant == "full", "choosing Full writes gguf_variant=full (engine gguf)")
-check(not page.restart_row.isHidden(), "restart note appears when the variant differs from the running one")
-page.restart_btn.click()
-check(restarts == [1], "the restart button emits restart_requested")
-page.fast_radio.setChecked(True)
-check(sm.current.gguf_variant == "fast" and page.restart_row.isHidden(), "going back to Fast clears the note")
-
+check(not hasattr(page, "fast_radio") and not hasattr(page, "restart_requested"), "Home carries no model picker")
 # Migration: a saved engine "pytorch" without the PyTorch folder behaves as Full.
 sm.update(engine="pytorch", gguf_variant="fast")
 check(engines.model_choice(sm.current) == "full", "saved pytorch without folder -> model_choice full")
-page = HomePage(sm)
-check(page.full_radio.isChecked() and page.restart_row.isHidden(), "...the page shows Full, no restart note")
 check(sm.current.engine == "pytorch", "...and the settings file is not rewritten")
-
-# Without the Q8 file there is no Full row and Fast is checked.
-home_page.full_available = lambda: False
-page = HomePage(sm)
-check(page._full_row.isHidden(), "no Full row without the Q8 file")
-check(page.fast_radio.isChecked(), "...Fast is checked")
 
 _old_env = os.environ.pop("SAGHI_ENGINE", None)
 check(engines.engine_choice() == "gguf", "saved pytorch with no model folder resolves to gguf")
@@ -151,15 +127,5 @@ check(engines.engine_choice("gguf") == "gguf", "an explicit choice wins")
 engines.pytorch_available = _real_pa
 if _old_env is not None:
     os.environ["SAGHI_ENGINE"] = _old_env
-
-home_page.gguf_available = lambda gguf_model="": False
-home_page.full_available = lambda: True
-sm.update(engine="gguf", gguf_variant="fast")
-page = HomePage(sm)
-check(page.fast_radio.isEnabled(), "Fast stays usable when it is the saved choice")
-sm.update(gguf_variant="full")
-page = HomePage(sm)
-check(not page.fast_radio.isEnabled(), "Fast is disabled when no GGUF model/runner exists and it is not chosen")
-check(strings.HOME_MODEL_FAST_MISSING in page._fast_hint_label.text(), "...with a hint")
 
 print(f"\nALL PASSED ({_checks} checks)")

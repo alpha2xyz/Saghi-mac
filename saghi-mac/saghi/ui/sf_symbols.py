@@ -173,6 +173,7 @@ _MIC_STAND = ("M5.5 11.2a6.5 6.5 0 0 0 13 0", "M12 17.8v3.2", "M8.8 21h6.4")
 _WAVE_BARS = ("M3 10v4", "M6.6 7v10", "M10.2 3.5v17", "M13.8 6v12", "M17.4 8.5v7", "M21 10.5v3")  # half-heights 2,5,8.5,6,3.5,1.5
 _TRIANGLE = "M10.3 3.9 2.6 17.6A2 2 0 0 0 4.3 20.6h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"
 _BANG = ("M12 9v4.6", "M12 17.1h.01")  # the stem, and the dot (a round-capped speck)
+_ROUND_BOX = "M5 4h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z"  # sidebar.* outline
 
 
 def _gear_path() -> str:
@@ -235,6 +236,50 @@ _GLYPHS: dict[str, _Glyph] = {
         )
     ),
     "checkmark": _Glyph((_s("M4.8 12.8l4.8 4.8L19.4 6.6"),)),
+    # ---- window chrome and page actions (see docs/UI_DESIGN.md) ----
+    "house": _Glyph((_s("M3.2 11.4 12 3.6l8.8 7.8"), _s("M5.6 9.8v9.6a1 1 0 0 0 1 1h3.6v-5.6h3.6v5.6h3.6a1 1 0 0 0 1-1V9.8"))),
+    "sidebar.right": _Glyph(
+        (_s(_ROUND_BOX), _s("M15 4.2v15.6"), _s("M17.4 8h2", width=1.3), _s("M17.4 11h2", width=1.3), _s("M17.4 14h2", width=1.3))
+    ),
+    "sidebar.left": _Glyph(
+        (_s(_ROUND_BOX), _s("M9 4.2v15.6"), _s("M4.6 8h2", width=1.3), _s("M4.6 11h2", width=1.3), _s("M4.6 14h2", width=1.3))
+    ),
+    "square.and.arrow.up": _Glyph(
+        (
+            _s("M8.2 9.6H6.5A2.5 2.5 0 0 0 4 12.1v7.4A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5v-7.4a2.5 2.5 0 0 0-2.5-2.5h-1.7"),
+            _s("M12 2.8v12.4"),
+            _s("M8.2 6.6 12 2.8l3.8 3.8"),
+        )
+    ),
+    "trash": _Glyph(
+        (
+            _s("M4.5 6.5h15"),
+            _s("M9.5 6.5V4.8a1.3 1.3 0 0 1 1.3-1.3h2.4a1.3 1.3 0 0 1 1.3 1.3v1.7"),
+            _s("M6.3 6.5l.9 12.6a2 2 0 0 0 2 1.9h5.6a2 2 0 0 0 2-1.9l.9-12.6"),
+            _s("M10 10.5v6.5"),
+            _s("M14 10.5v6.5"),
+        )
+    ),
+    "chevron.right": _Glyph((_s("M9 4.5l7.5 7.5L9 19.5"),)),
+    "chevron.left": _Glyph((_s("M15 4.5 7.5 12l7.5 7.5"),)),
+    "xmark": _Glyph((_s("M5.5 5.5l13 13"), _s("M18.5 5.5l-13 13"))),
+    "arrow.clockwise": _Glyph((_s("M19.6 14.6a8 8 0 1 1-.9-6.9"), _s("M19.8 3.4v4.6h-4.6"))),
+    "person.2": _Glyph(
+        (
+            _s("M9 4.2a3.3 3.3 0 1 1 0 6.6a3.3 3.3 0 1 1 0-6.6z"),
+            _s("M2.6 19.5c0-3.4 2.9-5.5 6.4-5.5s6.4 2.1 6.4 5.5z"),
+            _s("M16.2 5.2a2.9 2.9 0 1 1 0 5.6"),
+            _s("M17.8 14.3c2.2.5 3.7 2.3 3.7 5.2h-2.9"),
+        )
+    ),
+    "character.book.closed": _Glyph(
+        (
+            _s("M6.5 3h10.5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"),
+            _s("M8 3.2v17.6"),
+            _s("M11.2 15l2.4-6.4 2.4 6.4", width=1.4),
+            _s("M12 13h3.2", width=1.4),
+        )
+    ),
 }
 
 SYMBOLS: frozenset[str] = frozenset(_GLYPHS)

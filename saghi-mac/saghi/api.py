@@ -5,12 +5,18 @@ Implements a small local HTTP API (bound to 127.0.0.1 only) that
 other local tools can call:
 
     base:  http://127.0.0.1:17865
-    GET  /api/health
+    GET  /api/health       (open: returns {"status": "ok"} only)
     POST /api/transcribe   (multipart/form-data: file, language, cleanup_level,
                              save_to_history, timestamps)
     GET  /api/latest
     GET  /api/history?limit=20&query=
     docs at /api/docs
+
+Every route except /api/health needs `Authorization: Bearer <token>` (the
+token lives in `<data dir>/api_token`, see api_token.py; `python -m
+saghi.cli token` prints it). Requests with a Host other than 127.0.0.1 /
+localhost (DNS rebinding) or with any Origin header (a browser) are
+refused with 403, health included.
 
 Design notes:
 
@@ -18,8 +24,7 @@ Design notes:
     is constructed at app-creation time (cheap: no torch/transformers
     import happens until `.load()`/`.transcribe()` is actually called, see
     engine.py). The model only loads on the first `/api/transcribe` call.
-    `/api/health` NEVER triggers a load -- it only reads `engine.is_loaded`
-    and a `_loading` flag we set/clear ourselves around the transcribe call.
+    `/api/health` NEVER triggers a load (it touches no engine state at all).
 
   * Serialization -- `engine.transcribe()` already takes engine.py's own
     RLock internally (so two overlapping calls can never run inference
@@ -55,7 +60,6 @@ import asyncio
 import logging
 import os
 import tempfile
-import threading
 from pathlib import Path
 from typing import Optional, Union
 
@@ -64,7 +68,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import history
+from . import api_token, history
 from .engine import SaghiEngine
 from .timestamps import format_srt, format_timestamped, format_vtt, produce_segments
 
@@ -85,6 +89,8 @@ HOST = "127.0.0.1"
 PORT = 17865
 API_VERSION = "0.1.0-mac"
 
+_ALLOWED_HOSTNAMES = {"127.0.0.1", "localhost"}
+
 _LANGUAGES = {"ar", "en"}
 _CLEANUP_LEVELS = {"none", "light", "medium"}
 
@@ -101,6 +107,25 @@ def _sanitize_sf_error(exc: Exception, tmp_path: Path, display_name: str) -> str
     before it goes into an HTTP response body.
     """
     return str(exc).replace(str(tmp_path), display_name)
+
+
+def _host_allowed(host_header: Optional[str]) -> bool:
+    """True for `127.0.0.1[:port]` / `localhost[:port]` -- anything else may be DNS rebinding."""
+    if not host_header:
+        return False
+    hostname, _, port = host_header.strip().lower().rpartition(":")
+    if not hostname or not port.isdigit():
+        hostname = host_header.strip().lower()  # no port part
+    return hostname in _ALLOWED_HOSTNAMES
+
+
+def _bearer(auth_header: Optional[str]) -> Optional[str]:
+    if not auth_header:
+        return None
+    scheme, _, value = auth_header.partition(" ")
+    if scheme.lower() != "bearer":
+        return None
+    return value.strip() or None
 
 
 def _parse_bool(value: Union[str, bool, None], default: bool = False) -> bool:
@@ -145,11 +170,6 @@ def create_app(model_dir: Union[str, Path, None] = None, engine: Optional[SaghiE
 
         engine = make_engine(resolved_model_dir)
 
-    # Set right before engine.load()/.transcribe() is invoked for the first
-    # time, cleared in a finally right after -- purely so /api/health can
-    # report "loading" instead of "cold" while a first transcribe request is
-    # in flight. Never read/written by anything that could trigger a load.
-    _loading = threading.Event()
     _transcribe_lock = asyncio.Lock()
 
     app = FastAPI(
@@ -158,6 +178,29 @@ def create_app(model_dir: Union[str, Path, None] = None, engine: Optional[SaghiE
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
+
+    # ---- access control ---------------------------------------------
+    # Order: Host/Origin first (403, even for health), then the token (401)
+    # for everything except /api/health.
+
+    @app.on_event("startup")
+    async def _ensure_token() -> None:
+        api_token.get_token()
+
+    @app.middleware("http")
+    async def _guard(request: Request, call_next):
+        if not _host_allowed(request.headers.get("host")):
+            return JSONResponse(status_code=403, content={"detail": "forbidden host"})
+        if request.headers.get("origin") is not None:
+            return JSONResponse(status_code=403, content={"detail": "browser requests are not allowed"})
+        if request.url.path != "/api/health":
+            if not api_token.check_token(_bearer(request.headers.get("authorization"))):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "missing or invalid token"},
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+        return await call_next(request)
 
     # ---- error handling: JSON always, no stack traces to the client ------
 
@@ -170,19 +213,8 @@ def create_app(model_dir: Union[str, Path, None] = None, engine: Optional[SaghiE
 
     @app.get("/api/health")
     async def health() -> dict:
-        if engine.is_loaded:
-            state = "ready"
-        elif _loading.is_set():
-            state = "loading"
-        else:
-            state = "cold"
-        return {
-            "status": "ok",
-            "engine": state,
-            "device": engine.device,
-            "stack": engine.stack_path,
-            "version": API_VERSION,
-        }
+        # Open route: nothing but liveness. Engine state needs the token.
+        return {"status": "ok"}
 
     # ---- transcribe ----------------------------------------------------
 
@@ -235,9 +267,6 @@ def create_app(model_dir: Union[str, Path, None] = None, engine: Optional[SaghiE
                 ) from exc
 
             async with _transcribe_lock:
-                already_loaded = engine.is_loaded
-                if not already_loaded:
-                    _loading.set()
                 try:
                     result = await run_in_threadpool(
                         engine.transcribe,
@@ -275,8 +304,6 @@ def create_app(model_dir: Union[str, Path, None] = None, engine: Optional[SaghiE
                             f"{_sanitize_sf_error(exc, tmp_path, display_name)}"
                         ),
                     ) from exc
-                finally:
-                    _loading.clear()
         finally:
             tmp_path.unlink(missing_ok=True)
 

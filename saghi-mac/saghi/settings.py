@@ -81,6 +81,10 @@ page):
                                     the next launch. A saved engine "pytorch"
                                     with no PyTorch folder means "full"
                                     (engines.model_choice).
+    minutes_model           str   default "" -- Ollama model used for meeting
+                                    minutes (the «النماذج» page); "" or a model
+                                    that is no longer installed = the automatic
+                                    pick (llm.detect), i.e. today's behaviour.
 """
 
 from __future__ import annotations
@@ -136,6 +140,7 @@ class Settings:
     engine: str = "gguf"
     gguf_model: str = ""
     gguf_variant: str = "fast"
+    minutes_model: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -181,6 +186,8 @@ def _coerce(data: dict) -> Settings:
         s.gguf_model = defaults.gguf_model
     if s.gguf_variant not in VALID_GGUF_VARIANTS:
         s.gguf_variant = defaults.gguf_variant
+    if not isinstance(s.minutes_model, str):
+        s.minutes_model = defaults.minutes_model
     if not isinstance(s.last_update_check, str):
         s.last_update_check = defaults.last_update_check
     retention = s.history_retention_days

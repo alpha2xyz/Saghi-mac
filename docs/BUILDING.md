@@ -100,3 +100,7 @@ Two tests run a real model inference and are skipped unless you provide the mode
 - `dev/test_gui_filejob.py`: needs `SAGHI_MODEL_DIR` and `SAGHI_TEST_WAV` (a short Arabic WAV).
 
 The app itself no longer ships that PyTorch model; the PyTorch engine (`saghi/engine.py`, `SAGHI_ENGINE=pytorch`) stays for developer machines that have the model folder.
+
+## Local API token
+
+Every API route except `GET /api/health` needs `Authorization: Bearer <token>`. The token is created on first use in `<data dir>/api_token` (mode 0600); `python -m saghi.cli token` prints it and `--rotate` replaces it (takes effect at once, no restart). Requests with a foreign `Host` or any `Origin` header get 403. `dev/test_api_token.py` covers this (stub engine, no model).

@@ -75,9 +75,19 @@ ctx = build([])
 
 health = _wait_for_health()
 check(health["status"] == "ok", "GET /api/health returns status ok")
-check(health["engine"] == "cold", "engine state is cold (health check never triggers a model load)")
-check(health["device"] is None, "device is null before any load")
-check(health["stack"] is None, "stack is null before any load")
+check(health == {"status": "ok"}, "health returns nothing beyond status (no engine/device/stack details)")
+
+# A real token-protected route over the real port: no token -> 401, token -> 200.
+try:
+    urllib.request.urlopen(f"{BASE_URL}/api/history", timeout=5)
+    check(False, "GET /api/history without a token must fail")
+except urllib.error.HTTPError as exc:
+    check(exc.code == 401, "GET /api/history without a token is 401")
+from saghi import api_token  # noqa: E402
+
+req = urllib.request.Request(f"{BASE_URL}/api/history", headers={"Authorization": f"Bearer {api_token.get_token()}"})
+with urllib.request.urlopen(req, timeout=5) as resp:
+    check(resp.status == 200, "GET /api/history with the token is 200")
 
 # The app.py Phase 4 change is that api.create_app(engine=...) reuses the
 # SAME SaghiEngine the GUI's file-job page uses (see app.py/api.py

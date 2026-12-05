@@ -170,6 +170,7 @@ def build(argv: Optional[list] = None) -> AppContext:
     # docstring for the full hotkey -> record -> transcribe -> paste flow.
     dictation = DictationController(engine, engine_status, settings_manager)
     dictation.start()
+    main_window.set_dictation_busy_check(lambda: dictation.status in ("recording", "processing"))
 
     # Auto-paste needs the Accessibility permission. Ask macOS to show its
     # standard prompt on start-up when it is missing (skipped for headless

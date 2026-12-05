@@ -78,28 +78,23 @@ def format_tray_engine_line(state: str, device: str) -> str:
 NAV_HOME = "الرئيسية"
 NAV_HISTORY = "السجل"
 NAV_FILEJOB = "تفريغ ملف"
+NAV_MEETINGS = "الاجتماعات"
+NAV_VOCABULARY = "القاموس"
+NAV_MODELS = "النماذج"
 NAV_SETTINGS = "الإعدادات"
 
-PAGE_HOME_SUBTITLE = "ملخص استخدامك وكيف تبدأ"
-PAGE_CONFIG_SUBTITLE = "كل التغييرات تُحفظ مباشرة"
-SETTINGS_SUBTITLE_DICTATION = "الاختصار والميكروفون واللغة"
-SETTINGS_SUBTITLE_TEXT = "تنظيف النص وإعادة صياغته"
-SETTINGS_SUBTITLE_APP = "التشغيل والسجل والتحديثات"
 LOCAL_CHIP = "محلي، بدون إنترنت"
-PAGE_HISTORY_SUBTITLE = "كل ما كتبته بصوتك، محفوظ على جهازك فقط"
-PAGE_FILEJOB_SUBTITLE = "حوّل تسجيلًا صوتيًا أو مقطع فيديو طويلًا إلى نص"
-PAGE_SETTINGS_SUBTITLE = "كل التغييرات تُحفظ مباشرة"
+SIDEBAR_TOGGLE_TIP = "إظهار أو إخفاء القائمة الجانبية"
 
 # ---- history page -------------------------------------------------------
 
 HISTORY_SEARCH_PLACEHOLDER = "ابحث في السجل…"
-HISTORY_REFRESH = "تحديث"
-HISTORY_COPY_BUTTON = "نسخ النص"
+HISTORY_COPY_BUTTON = "نسخ"
 HISTORY_RAW_TOGGLE = "النص الخام"
 HISTORY_EMPTY = "لا يوجد سجل بعد"
 HISTORY_EMPTY_HINT = "اضغط الاختصار مطوّلًا وتكلّم، وسيظهر ما تكتبه هنا."
 HISTORY_NO_RESULTS = "لا توجد نتائج مطابقة"
-HISTORY_DELETE_BUTTON = "حذف"
+HISTORY_DELETE_BUTTON = "حذف هذا النص"
 HISTORY_EXPORT_BUTTON = "تصدير…"
 HISTORY_EXPORT_FILTER = "Text (*.txt)"
 HISTORY_CONFIRM_DELETE_TITLE = "حذف هذا النص؟"
@@ -216,12 +211,9 @@ SETTINGS_SECTION_TEXT = "النص"
 SETTINGS_SECTION_APP = "التطبيق"
 SETTINGS_TAP_TOGGLE_LABEL = "الضغط مرة يبدأ ويوقف التسجيل"
 SETTINGS_TAP_TOGGLE_HINT = "اضغط مرة للبدء ومرة أخرى للصق النص"
-SETTINGS_FILEJOB_LABEL = "تفريغ ملف صوتي"
-SETTINGS_FILEJOB_BUTTON = "تفريغ ملف صوتي…"
 SETTINGS_QUIT_LABEL = "إنهاء صاغي"
 SETTINGS_QUIT_HINT = "يوقف الإملاء ويغلق التطبيق"
 SETTINGS_QUIT_BUTTON = "إنهاء صاغي"
-FILEJOB_WINDOW_TITLE = "تفريغ ملف صوتي"
 
 # ---- home page -------------------------------------------------------------
 
@@ -232,14 +224,6 @@ HOME_HOWTO_TITLE = "طريقة الاستخدام"
 HOME_HOWTO_HOLD_AND_TAP = "اضغط مرة للبدء ومرة للصق، أو اضغط مطولًا وتكلم ثم ارفع"
 HOME_HOWTO_HOLD_ONLY = "اضغط مطولًا وتكلم ثم ارفع"
 HOME_HOWTO_ESC = "إلغاء التسجيل"
-HOME_MODEL_TITLE = "النموذج"
-HOME_MODEL_FAST = "صاغي السريع"
-HOME_MODEL_FAST_HINT = "دقيقة الكلام تنكتب في حوالي 3 ثواني · أخف على الجهاز"
-HOME_MODEL_FULL = "صاغي الكامل"
-HOME_MODEL_FULL_HINT = "أقرب للنموذج الأصلي · دقيقة الكلام في حوالي 4 ثواني"
-HOME_MODEL_FAST_MISSING = "غير متوفر على هذا الجهاز"
-HOME_MODEL_RESTART_NOTE = "يتطبق بعد إعادة التشغيل"
-HOME_MODEL_RESTART_BUTTON = "أعد التشغيل الآن"
 
 def hotkey_symbols(hotkey: str) -> str:
     """'ctrl+alt' -> '⌃⌥', 'vk:49' -> 'Space' (the key-cap text on the Home page)."""
@@ -470,3 +454,127 @@ def update_error(message: str) -> str:
 
 def tray_update_available_message(version: str) -> str:
     return f"الإصدار {isolate_ltr(version)} جاهز. افتح الإعدادات للتحديث."
+
+
+# ---- meetings page --------------------------------------------------------
+
+MEETINGS_IMPORT_BUTTON = "استيراد تسجيل"
+MEETINGS_IMPORT_DIALOG = "اختر تسجيل الاجتماع"
+MEETINGS_IMPORT_FILTER = "Audio (*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.mp4 *.caf *.mov *.aiff)"
+MEETINGS_SEARCH_PLACEHOLDER = "ابحث في كل الاجتماعات…"
+MEETINGS_EMPTY = "لا توجد اجتماعات بعد"
+MEETINGS_NO_RESULTS = "لا توجد نتائج مطابقة"
+MEETINGS_MINUTES_BUTTON = "اكتب المحضر"
+MEETINGS_MINUTES_REDO = "أعد كتابة المحضر"
+MEETINGS_MINUTES_WORKING = "يكتب المحضر على جهازك بالنموذج المحلي... قد يأخذ دقيقة"
+MEETINGS_MINUTES_NO_MODEL = "لا يوجد نموذج لغوي محلي. ثبّت Ollama ونموذج Gemma 4 ثم أعد المحاولة"
+MEETINGS_MINUTES_FAILED = "تعذّر كتابة المحضر. حاول مرة ثانية"
+MEETINGS_MINUTES_EMPTY = "لم يجد النموذج بنودًا مدعومة بالنص"
+
+
+def meetings_minutes_rejected(n: int) -> str:
+    return f"حُذف {n} بند لأنه لا يوجد له دليل في النص"
+MEETINGS_BACK = "رجوع إلى الاجتماعات"
+MEETINGS_IMPORT_SHORT = "استيراد"
+MEETINGS_EMPTY_HINT = "استورد تسجيلًا من المذكرات الصوتية أو أي ملف صوت، أو اسحبه إلى هنا."
+MEETINGS_EXPORT_TIP = "تصدير الاجتماع"
+MEETINGS_EXPORT_MD = "ملف Markdown…"
+MEETINGS_EXPORT_HTML = "صفحة ويب (HTML)…"
+MEETINGS_DELETE = "حذف الاجتماع"
+MEETINGS_MINUTES_NONE_TITLE = "لا يوجد محضر بعد"
+MEETINGS_MINUTES_NONE_YET = "اضغط «اكتب المحضر» ويكتبه النموذج المحلي على جهازك من نص الاجتماع."
+MEETINGS_EDIT_HINT = "اضغط على أي سطر لتصحيحه. تصحيحاتك تظهر كاقتراحات في القاموس."
+MEETINGS_TAB_SUMMARY = "الملخص"
+MEETINGS_DAY_TODAY = "اليوم"
+MEETINGS_DAY_YESTERDAY = "أمس"
+MEETINGS_DAY_UNKNOWN = "بدون تاريخ"
+MEETINGS_TAB_TRANSCRIPT = "النص"
+MEETINGS_EXPORT_MD_FILTER = "Markdown (*.md)"
+MEETINGS_EXPORT_HTML_FILTER = "HTML (*.html)"
+MEETINGS_CONFIRM_DELETE_TITLE = "حذف هذا الاجتماع؟"
+MEETINGS_CONFIRM_DELETE_TEXT = "سيُحذف الاجتماع ونصه نهائيًا ولا يمكن استرجاعه."
+MEETINGS_EDIT_SAVE = "حفظ التصحيح"
+MEETINGS_EDIT_CANCEL = "إلغاء"
+MEETINGS_EDIT_RESET = "استرجاع النص الأصلي"
+MEETINGS_FLAG_MARK = "⚑"
+MEETINGS_FLAG_LABELS = {
+    "repetition": "تكرار محتمل",
+    "latin": "حروف لاتينية",
+    "number": "يحتوي أرقامًا",
+}
+MEETINGS_STATUS_LABELS = {
+    "pending": "في الانتظار",
+    "transcribing": "جارٍ التفريغ",
+    "done": "جاهز",
+    "failed": "فشل",
+}
+MEETINGS_CANCEL_IMPORT = "إلغاء الاستيراد"
+MEETINGS_IMPORTING = "جارٍ تفريغ الاجتماع"
+MEETINGS_WAITING_DICTATION = "ينتظر انتهاء الإملاء…"
+MEETINGS_IMPORT_ERROR_PREFIX = "تعذر استيراد التسجيل: "
+MEETINGS_BUSY_DICTATION = "الإملاء يعمل الآن. حاول بعد انتهائه."
+MEETINGS_BUSY_IMPORT = "هناك استيراد جارٍ."
+
+
+def meetings_row_meta(date_text: str, duration_s: float, status: str) -> str:
+    """Time and length; the state only when it is not the usual "done"."""
+    parts = [date_text, format_duration(duration_s)]
+    if status != "done":
+        parts.append(MEETINGS_STATUS_LABELS.get(status, status))
+    return "  ·  ".join(p for p in parts if p)
+
+
+# ---- models page (Settings) -------------------------------------------------------
+
+MODELS_TRANSCRIPTION = "التفريغ الصوتي"
+MODELS_TRANSCRIPTION_HINT = "يُستخدم للإملاء واستيراد الاجتماعات وتفريغ الملفات. التغيير يسري من التسجيل القادم."
+MODELS_FAST = "صاغي السريع"
+MODELS_FAST_HINT = "دقيقة الكلام تنكتب في حوالي 3 ثواني · أخف على الجهاز"
+MODELS_FULL = "صاغي الكامل"
+MODELS_FULL_HINT = "أقرب للنموذج الأصلي · دقيقة الكلام في حوالي 4 ثواني"
+MODELS_NO_TRANSCRIPTION = "لا يوجد نموذج تفريغ على هذا الجهاز."
+MODELS_RESTART_NOTE = "يسري هذا الاختيار بعد إعادة تشغيل صاغي."
+MODELS_RESTART_BUTTON = "أعد التشغيل الآن"
+MODELS_MINUTES = "محضر الاجتماع"
+MODELS_MINUTES_HINT = "نموذج محلي من Ollama يكتب المحضر على جهازك فقط."
+MODELS_RECOMMENDED = "موصى به"
+MODELS_LOADING = "جارٍ البحث عن النماذج…"
+MODELS_OLLAMA_DOWN = "برنامج Ollama غير مشغّل. شغّله ثم اضغط زر التحديث."
+MODELS_OLLAMA_EMPTY = "لا توجد نماذج في Ollama بعد."
+MODELS_SAVED_MISSING = "النموذج الذي اخترته غير موجود حاليًا، فيُستخدم الموصى به."
+MODELS_REFRESH_TIP = "تحديث قائمة النماذج"
+
+# ---- dictionary page --------------------------------------------------------------
+
+VOCAB_INTRO = (
+    "القاموس يعلّم صاغي كتابة الأسماء والكلمات كما تريدها. "
+    "إذا صحّحت كلمة في نص اجتماع يقترحها عليك هنا، وبعد اعتمادها يكتبها صحيحة من نفسه."
+)
+VOCAB_SUGGESTIONS = "اقتراحات من تصحيحاتك"
+VOCAB_SUGGESTIONS_EMPTY = "لا توجد اقتراحات الآن. صحّح كلمة في نص أي اجتماع وسيظهر الاقتراح هنا."
+VOCAB_APPROVE = "اعتمد"
+VOCAB_DISMISS_TIP = "تجاهل هذا الاقتراح"
+VOCAB_COMMON_WARNING = "كلمة شائعة: اعتمادها قد يغيّر كلامًا عاديًا."
+VOCAB_SAME_WORD = "قد تكون نفس الكلمة: "
+VOCAB_MINE = "كلماتي"
+VOCAB_MINE_EMPTY = "لم تعتمد أي كلمة بعد."
+VOCAB_ADD_PLACEHOLDER = "أضف كلمة بكتابتها الصحيحة"
+VOCAB_ADD_HEARD_PLACEHOLDER = "كما تُكتب خطأً (اختياري)"
+VOCAB_ADD = "أضف"
+VOCAB_DELETE_TIP = "حذف من القاموس"
+
+
+def vocab_instead_of(heard: str, hits: int = 0) -> str:
+    """The line under a word: what Saghi wrote instead, and how often it was corrected."""
+    text = f"بدل «{heard}»"
+    if hits == 2:
+        text += "  ·  صحّحتها مرتين"
+    elif 3 <= hits <= 10:
+        text += f"  ·  صحّحتها {hits} مرات"
+    elif hits > 10:
+        text += f"  ·  صحّحتها {hits} مرة"
+    return text
+
+
+def vocab_example(sentence: str) -> str:
+    return f"من: «{sentence}»"

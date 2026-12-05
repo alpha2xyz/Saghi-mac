@@ -1,30 +1,20 @@
 """
-Home page: three usage stats, how to dictate, and which model to use.
+Home page: three usage stats and how to dictate.
 
 Stats come from history.stats() (words and recording time) and are shown as
 compact Arabic durations. Typing-time saved assumes 40 words per minute.
-
-The model choice writes settings.engine ("gguf") and settings.gguf_variant
-("fast" = Q6_K, "full" = Q8_0); the engine is built once at
-start-up, so a change only applies after a restart, and the page then shows
-an inline note with a "restart now" button (signal `restart_requested`,
-handled by ui/app.py, which quits and relaunches Saghi).
+The model is chosen on the Models page (Settings), not here.
 """
 
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import Optional
 
-from PySide6.QtCore import QEasingCurve, QTimer, Qt, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, QTimer, Qt, QVariantAnimation
 from PySide6.QtWidgets import (
-    QButtonGroup,
     QFrame,
     QHBoxLayout,
     QLabel,
-    QPushButton,
-    QRadioButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
@@ -45,36 +35,6 @@ def compute_stats(entries_stats: dict) -> dict:
     spoken = float(entries_stats.get("spoken_s", 0.0))
     typing_s = words / TYPING_WORDS_PER_MINUTE * 60
     return {"words": words, "spoken_s": spoken, "saved_s": max(0.0, typing_s - spoken)}
-
-
-def full_available() -> bool:
-    """True when the bundled Q8_0 ("Full") file is present."""
-    try:
-        from .. import gguf_engine
-
-        return gguf_engine.variant_available("full")
-    except Exception:  # noqa: BLE001 -- availability is a hint; never break the page
-        logger.debug("Full model availability check failed", exc_info=True)
-        return False
-
-
-def model_choice(s) -> str:
-    from ..engines import model_choice as _mc
-
-    return _mc(s)
-
-
-def gguf_available(gguf_model: str = "") -> bool:
-    """True when both the GGUF runner and a .gguf model file can be found."""
-    try:
-        from .. import gguf_engine
-
-        cli = gguf_engine.find_cli()
-        model = gguf_engine.find_model(gguf_model or None)
-        return bool(cli and model and Path(cli).exists() and Path(model).exists())
-    except Exception:  # noqa: BLE001 -- availability is a hint; never break the page
-        logger.debug("GGUF availability check failed", exc_info=True)
-        return False
 
 
 class _Stat(QFrame):
@@ -132,14 +92,9 @@ def _key_cap(text: str) -> QLabel:
 
 
 class HomePage(QWidget):
-    restart_requested = Signal()
-
     def __init__(self, settings_manager, parent=None) -> None:
         super().__init__(parent)
         self._sm = settings_manager
-        # The model the running process was built with.
-        self._full_ok = full_available()
-        self._running_engine = model_choice(settings_manager.current)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -154,8 +109,8 @@ class HomePage(QWidget):
         body.setObjectName("scrollBody")
         scroll.setWidget(body)
         column = QVBoxLayout(body)
-        column.setContentsMargins(24, 0, 24, 16)
-        column.setSpacing(10)
+        column.setContentsMargins(24, 8, 24, 16)
+        column.setSpacing(16)
 
         # ---- stats ----------------------------------------------------------
         row = QHBoxLayout()
@@ -177,31 +132,7 @@ class HomePage(QWidget):
         )
         column.addWidget(widgets.section(strings.HOME_HOWTO_TITLE, self.howto_card))
 
-        # ---- model ----------------------------------------------------------
-        self.model_card = widgets.SettingsCard()
-        self._group = QButtonGroup(self)
-        self.fast_radio = QRadioButton()
-        self.full_radio = QRadioButton()
-        self._group.addButton(self.fast_radio)
-        self._group.addButton(self.full_radio)
-        fast_row = self.model_card.add_row(strings.HOME_MODEL_FAST, self.fast_radio, strings.HOME_MODEL_FAST_HINT)
-        self._fast_hint_label = fast_row.findChild(QLabel, "rowHint")
-        self._full_row = self.model_card.add_row(strings.HOME_MODEL_FULL, self.full_radio, strings.HOME_MODEL_FULL_HINT)
-        # "Full" (Q8_0) shows up when that file is bundled.
-        self._full_row.setVisible(self._full_ok)
-
-        self.restart_note = widgets.label(strings.HOME_MODEL_RESTART_NOTE, "secondaryText")
-        self.restart_btn = QPushButton(strings.HOME_MODEL_RESTART_BUTTON)
-        self.restart_btn.clicked.connect(self.restart_requested.emit)
-        self.restart_row = widgets.hbox(self.restart_note, self.restart_btn)
-        self.model_card.add_widget(self.restart_row)
-        column.addWidget(widgets.section(strings.HOME_MODEL_TITLE, self.model_card))
         column.addStretch()
-
-        # The "fast" model needs the GGUF runner + file; hint when missing.
-        self._gguf_ok = gguf_available(settings_manager.current.gguf_model)
-        self._sync_engine_controls(settings_manager.current)
-        self.fast_radio.toggled.connect(self._on_choice)
         settings_manager.on_change(self._on_settings_changed)
 
         self._timer = QTimer(self)
@@ -255,32 +186,8 @@ class HomePage(QWidget):
         tap = bool(getattr(s, "tap_to_toggle", True))
         self.hotkey_text.setText(strings.HOME_HOWTO_HOLD_AND_TAP if tap else strings.HOME_HOWTO_HOLD_ONLY)
 
-    # ---- model choice --------------------------------------------------------------
-
-    def _sync_engine_controls(self, s) -> None:
-        want_fast = model_choice(s) == "fast" or not self._full_ok
-        # Block both radios for the whole update: the exclusive group toggles
-        # the other one, and that must not write settings back.
-        self.fast_radio.blockSignals(True)
-        self.full_radio.blockSignals(True)
-        self.fast_radio.setChecked(want_fast)
-        self.full_radio.setChecked(not want_fast)
-        self.fast_radio.blockSignals(False)
-        self.full_radio.blockSignals(False)
-        # Keep it usable when it is already the saved choice.
-        self.fast_radio.setEnabled(self._gguf_ok or want_fast)
-        if not self._gguf_ok:
-            self.fast_radio.setToolTip(strings.HOME_MODEL_FAST_MISSING)
-            self._fast_hint_label.setText(f"{strings.HOME_MODEL_FAST_HINT} ({strings.HOME_MODEL_FAST_MISSING})")
-        self.restart_row.setVisible(model_choice(s) != self._running_engine)
-
-    def _on_choice(self, _checked: bool) -> None:
-        # An old explicit gguf_model path (trial installs) would override the choice: clear it.
-        self._sm.update(engine="gguf", gguf_model="", gguf_variant="fast" if self.fast_radio.isChecked() else "full")
-
     def _on_settings_changed(self, s) -> None:
         try:
-            self._sync_engine_controls(s)
             self._apply_hotkey(s)
         except RuntimeError:
             pass  # the page was deleted while the listener stayed registered

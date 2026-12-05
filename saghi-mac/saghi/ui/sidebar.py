@@ -1,15 +1,14 @@
 """
-The window's sidebar navigation, macOS style: Home, Settings (with a
-sub-menu: Dictation / Text / App) and History.
+The window's sidebar navigation, built from the page list in pages.py: the
+main pages on top, and at the foot Settings with its short list of sections.
 
-Clicking Settings opens its sub-menu with a short height animation and
-selects its first entry; going to another top entry folds it away again.
-The arrow next to Settings turns as the sub-menu opens. Every entry is a
-small painted row (icon + text) so selection, hover and RTL mirroring all
-come from one place.
+Clicking Settings opens its list with a short height animation and selects
+its first entry; going to a main page folds it away again. The arrow next to
+Settings turns as the list opens. Every entry is a small painted row (icon +
+text, optional count badge) so selection, hover and RTL mirroring all come
+from one place.
 
-Signal `navigated(key)`: "home", "history", or "settings.<section>" with
-section one of SettingsPage.SECTION_KEYS.
+Signal `navigated(key)`: a page key from pages.PAGES.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QVariantAnimation, S
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from . import strings, theme, widgets
+from . import pages, strings, theme, widgets
 
 _ROW_H = 32
 _SUB_ROW_H = 28
@@ -43,8 +42,10 @@ class NavRow(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         h = QHBoxLayout(self)
-        # sub entries are indented under their parent's text
-        h.setContentsMargins(38 if sub else 12, 0, 10, 0)
+        # sub entries are indented under their parent's text (margins are physical in Qt)
+        lead, trail = (38 if sub else 16), 14
+        rtl = self.layoutDirection() == Qt.LayoutDirection.RightToLeft
+        h.setContentsMargins(trail if rtl else lead, 0, lead if rtl else trail, 0)
         h.setSpacing(8)
         self.icon = QLabel()
         self.icon.setFixedSize(18, 18)
@@ -53,8 +54,18 @@ class NavRow(QWidget):
         self.label = QLabel(text)
         h.addWidget(self.label)
         h.addStretch()
+        self.badge = QLabel()
+        self.badge.setObjectName("badge")
+        self.badge.setFixedHeight(16)
+        self.badge.setVisible(False)
+        h.addWidget(self.badge)
         self.arrow: Optional["_Arrow"] = None
         self.restyle()
+
+    def set_badge(self, count: int) -> None:
+        """A small count at the row's trailing edge; 0 hides it."""
+        self.badge.setText(str(count))
+        self.badge.setVisible(count > 0)
 
     def add_arrow(self) -> "_Arrow":
         self.arrow = _Arrow(self)
@@ -75,7 +86,8 @@ class NavRow(QWidget):
         on = self._selected and not self.sub
         color = t.accent_text if on else t.text
         if self.sub and self._selected:
-            color = t.accent
+            # the accent as text: lightened on a dark sidebar so it stays readable
+            color = QColor(t.accent).lighter(150).name() if t.dark else t.accent
         weight = 600 if (self._selected and self.sub) else 400
         size = theme.fs(12 if self.sub else 13)
         self.label.setStyleSheet(f"color: {color}; font-size: {size}px; font-weight: {weight}; background: transparent;")
@@ -83,6 +95,8 @@ class NavRow(QWidget):
             px = widgets.icon_pixmap(self.icon_name, 18, QColor(color) if on else None)
             px.setDevicePixelRatio(2.0)
             self.icon.setPixmap(px)
+        # On the accent capsule the badge turns into a light pill; else the stylesheet's accent one.
+        self.badge.setStyleSheet("background: rgba(255, 255, 255, 70); color: #FFFFFF;" if on else "")
         if self.arrow is not None:
             self.arrow.set_color(QColor(color))
         self.update()
@@ -158,12 +172,6 @@ class _Arrow(QWidget):
 class SidebarNav(QWidget):
     navigated = Signal(str)
 
-    SETTINGS_SECTIONS = (
-        ("dictation", strings.SETTINGS_SECTION_DICTATION),
-        ("text", strings.SETTINGS_SECTION_TEXT),
-        ("app", strings.SETTINGS_SECTION_APP),
-    )
-
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         v = QVBoxLayout(self)
@@ -171,8 +179,18 @@ class SidebarNav(QWidget):
         v.setSpacing(2)
         self.rows: Dict[str, NavRow] = {}
 
-        self.home = self._add(v, NavRow("home", strings.NAV_HOME, "home"))
-        self.settings = self._add(v, NavRow("settings", strings.NAV_SETTINGS, "settings"))
+        for spec in pages.in_group(pages.MAIN):
+            row = NavRow(spec.key, spec.title, spec.icon)
+            row.clicked.connect(lambda k=spec.key: self.select(k))
+            v.addWidget(row)
+            self.rows[spec.key] = row
+        v.addStretch()
+
+        # Settings sits at the foot, as in most Mac apps, with its sections under it.
+        self._sections = [spec.key for spec in pages.in_group(pages.SETTINGS)]
+        self.settings = NavRow("settings", strings.NAV_SETTINGS, "gearshape")
+        self.rows["settings"] = self.settings
+        v.addWidget(self.settings)
         self._arrow = self.settings.add_arrow()
 
         self.submenu = QWidget()
@@ -180,21 +198,15 @@ class SidebarNav(QWidget):
         sv.setContentsMargins(0, 0, 0, 2)
         sv.setSpacing(0)
         self.sub_rows: List[NavRow] = []
-        for key, text in self.SETTINGS_SECTIONS:
-            row = NavRow(f"settings.{key}", text, None, sub=True)
-            row.clicked.connect(lambda k=row.key: self.select(k))
+        for spec in pages.in_group(pages.SETTINGS):
+            row = NavRow(spec.key, spec.title, None, sub=True)
+            row.clicked.connect(lambda k=spec.key: self.select(k))
             sv.addWidget(row)
             self.sub_rows.append(row)
-            self.rows[row.key] = row
+            self.rows[spec.key] = row
         self._sub_full = len(self.sub_rows) * _SUB_ROW_H + 2
         self.submenu.setMaximumHeight(0)
         v.addWidget(self.submenu)
-
-        self.history = self._add(v, NavRow("history", strings.NAV_HISTORY, "history"))
-        v.addStretch()
-
-        self.home.clicked.connect(lambda: self.select("home"))
-        self.history.clicked.connect(lambda: self.select("history"))
         self.settings.clicked.connect(self._on_settings_clicked)
 
         self._open = 0.0
@@ -202,11 +214,6 @@ class SidebarNav(QWidget):
         self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._anim.valueChanged.connect(self._set_open_amount)
         self.current = ""
-
-    def _add(self, layout, row: NavRow) -> NavRow:
-        layout.addWidget(row)
-        self.rows[row.key] = row
-        return row
 
     # ---- sub-menu --------------------------------------------------------
     @property
@@ -230,17 +237,16 @@ class SidebarNav(QWidget):
         self._anim.start()
 
     def _on_settings_clicked(self) -> None:
-        if self.current.startswith("settings."):
+        if self.current in self._sections:
             # already in Settings: the arrow folds or unfolds the list, the page stays
             self.set_submenu_open(not self.submenu_open)
             return
-        self.select("settings.dictation")
+        self.select(self._sections[0])
 
     # ---- selection ---------------------------------------------------------
     def select(self, key: str, emit: bool = True) -> None:
-        if key == "settings":
-            key = "settings.dictation"
-        in_settings = key.startswith("settings.")
+        key = pages.resolve(key)
+        in_settings = key in self._sections
         for k, row in self.rows.items():
             row.set_selected(k == key or (k == "settings" and in_settings))
         self.set_submenu_open(in_settings)
@@ -248,6 +254,11 @@ class SidebarNav(QWidget):
         self.current = key
         if emit and changed:
             self.navigated.emit(key)
+
+    def set_badge(self, key: str, count: int) -> None:
+        row = self.rows.get(key)
+        if row is not None:
+            row.set_badge(count)
 
     def restyle(self) -> None:
         for row in self.rows.values():
