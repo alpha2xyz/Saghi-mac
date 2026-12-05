@@ -72,7 +72,7 @@ import numpy as np
 import soundfile as sf
 from PySide6.QtCore import QObject, QThread, Signal
 
-from .. import history, openrouter, paste, paths
+from .. import history, openrouter, paste, paste_probe, paths
 from ..cleanup import finish_dictation
 from ..hotkey import HotkeyListener
 from ..recorder import Recorder, is_builtin_name, is_silent
@@ -672,12 +672,15 @@ class DictationController(QObject):
             self._busy = False
             return
 
-        paste_result = paste.paste_text(finish_dictation(result.text), autopaste=settings.autopaste)
+        final_text = finish_dictation(result.text)
+        paste_result = paste.paste_text(final_text, autopaste=settings.autopaste)
         if settings.autopaste and not paste_result.pasted:
             logger.info(
                 "Autopaste did not complete (likely a missing Accessibility permission grant) -- "
                 "text is on the clipboard as the documented fallback"
             )
+        elif settings.autopaste:
+            paste_probe.probe(final_text)  # log-only trial, docs/PASTE_LEARNING.md step 0
 
         try:
             history.add_entry(
