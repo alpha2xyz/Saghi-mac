@@ -344,16 +344,19 @@ def apply_light(prepared: PreparedUpdate, target: Optional[Path] = None) -> Path
     except OSError as exc:
         os.replace(backup, target)
         raise UpdateError(f"could not install the new files ({exc})") from exc
-    _set_bundle_version(prepared.version)
-    _resign_bundle()
+    # The bundle that holds `target` (none for a scratch dir), never the one
+    # sys.executable happens to live in: dev tests run the installed app's
+    # Python and must not touch the real Saghi.app (2026-12-05).
+    resources = paths.app_resources_dir(str(target / "__init__.py"))
+    _set_bundle_version(prepared.version, resources)
+    _resign_bundle(resources)
     shutil.rmtree(prepared.workdir, ignore_errors=True)
     logger.info("Light update to %s installed (backup: %s)", prepared.version, backup)
     return backup
 
 
-def _set_bundle_version(version: str) -> None:
+def _set_bundle_version(version: str, resources: Optional[Path]) -> None:
     """Best effort: keep Saghi.app's Info.plist version in step (Finder's Get Info shows it)."""
-    resources = paths.app_resources_dir()
     if resources is None:
         return
     info = resources.parent / "Info.plist"
@@ -368,9 +371,8 @@ def _set_bundle_version(version: str) -> None:
         logger.debug("Could not update Info.plist version", exc_info=True)
 
 
-def _resign_bundle() -> None:
+def _resign_bundle(resources: Optional[Path]) -> None:
     """Changed files break the bundle signature, and macOS then drops the app's permissions silently."""
-    resources = paths.app_resources_dir()
     if resources is None:
         return
     from . import bundle_sign
