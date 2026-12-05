@@ -2,6 +2,17 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-05 - LLM + minutes layer with a deterministic fact checker (branch `claude/llm-minutes-497dc4`)
+**Area:** new `saghi/llm.py`, `saghi/minutes.py`, `dev/test_minutes.py`, `dev/try_minutes.py`. Pure layer: no UI, no model bundling, not wired into the app yet.
+
+- **llm.py:** `OllamaBackend` (local Ollama API, JSON schema in `format`, temperature 0, `think=false`), `LlamaServerBackend` stub; both refuse any host except `http://127.0.0.1`, and bypass system proxies. `detect()` lists local models and picks the default (E4B-class; the 26B class only on 32 GB+). `unload()` frees the model (keep_alive 0).
+- **Finding:** with thinking on, Ollama did not enforce `format` on the Gemma 4 builds tried (free text or empty answer). Sending `think=false` fixes it on all three local models.
+- **minutes.py:** `build_minutes(segments, llm, attendees, vocabulary)` and `ask(question, segments, llm)`. The model must cite segment ids; a checker with no model rejects items whose ids do not exist, or whose numbers (digits, Arabic-Indic digits, number words, "3 آلاف"), date words, names (attendees, vocabulary, Latin words) are not in the cited segments, or whose topic overlap is low. Owner/due kept only if in the evidence; decisions without a decisive phrase become «نُوقش ولم يُحسم». Rejected items go to `rejected`, never shown as facts. Long meetings are chunked at ~25 min and merged by dedupe (evidence unioned).
+- **Tests:** `dev/test_minutes.py` (37 cases, fake backend, synthetic meeting). Rest of the suite unchanged; `test_gui_apiserver.py` fails on main too on a Mac with a warm engine (unrelated).
+- **Trial** (local E4B on the owner's Mac, a real 16-segment meeting, nothing saved): ~70-90 s; kept 22 / rejected 2 in the last run; no invented fact survived. The model often calls plain statements "decisions" and "actions"; the checker softens decisions, but action quality needs better prompting or the 26B model.
+- **Next:** wire into the meetings page; consider a second pass to drop non-actions; try 26B on the same transcript.
+- **Deleted:** nothing; no stray files.
+
 ## 2026-11-29 - Permissions lost after every install; sign with a stable identity (owner's Mac, branch `fix/stable-signing-identity`)
 **Area:** `saghi/bundle_sign.py`, `dev/test_bundle_sign.py`, `docs/BUILDING.md`.
 
