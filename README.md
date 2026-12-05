@@ -73,7 +73,7 @@ Saghi plays its own soft sounds when recording starts, stops, or is thrown away 
 
 The sidebar shows a blue **Local, no internet** dot and a green **Ready to dictate** dot. Closing the window only hides it; Saghi keeps running in the menu bar. There is no Dock icon.
 
-Your data lives in `~/Library/Application Support/Saghi/`. A local API listens on `127.0.0.1:17865` only, never on the network.
+Your data lives in `~/Library/Application Support/Saghi/`. A local API listens on `127.0.0.1:17865` only, never on the network. Every route except `/api/health` needs `Authorization: Bearer <token>`; the token is in `~/Library/Application Support/Saghi/api_token` (or run `python -m saghi.cli token`, add `--rotate` to replace it).
 
 ## Updating
 
@@ -171,7 +171,7 @@ MIT. See [LICENSE](LICENSE). The model and third-party libraries keep their own 
 
 في الشريط الجانبي نقطة زرقاء **محلي، بدون إنترنت** ونقطة خضراء **جاهز للإملاء**. إغلاق النافذة يخفيها فقط، ويبقى صاغي شغّال في شريط القوائم. ولا توجد أيقونة في الـ Dock.
 
-بياناتك في `~/Library/Application Support/Saghi/`. واجهة API محلية تعمل على `127.0.0.1:17865` فقط، ولا تستمع لأي اتصال من الشبكة.
+بياناتك في `~/Library/Application Support/Saghi/`. واجهة API محلية تعمل على `127.0.0.1:17865` فقط، ولا تستمع لأي اتصال من الشبكة. كل المسارات ما عدا `/api/health` تحتاج الترويسة `Authorization: Bearer <token>`، والرمز في `~/Library/Application Support/Saghi/api_token` (أو نفّذ `python -m saghi.cli token`، وأضف `--rotate` لتغييره).
 
 ## التحديث
 

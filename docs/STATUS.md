@@ -2,6 +2,16 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-05 - Token on the local API (branch `claude/api-token-3e83ab`)
+**Area:** `saghi/api.py`, new `saghi/api_token.py`, `saghi/cli.py` (`token`), `PRIVACY.md`, README, `docs/BUILDING.md`, `dev/test_api_token.py`.
+
+- **Why:** the API on 127.0.0.1:17865 had no authentication; any local process or a web page (DNS rebinding / CSRF) could read history or run transcriptions.
+- **Change:** every route except `GET /api/health` needs `Authorization: Bearer <token>` (constant-time compare, 401). Token = 32 random bytes, urlsafe base64, created on first use in `<data dir>/api_token` (0600, not the Keychain, so no prompts). Foreign `Host` or any `Origin` header gets 403 (health too). Health now returns only `{"status": "ok"}`. `python -m saghi.cli token [--rotate]`; rotation applies without a restart.
+- **Callers:** no in-repo caller needed the token (CI only calls health). `test_gui_apiserver.py` updated for the minimal health body and now also checks 401/200 over the real port. The owner's private meeting-notes script was updated outside the repo.
+- **Deleted:** the engine `loading`/`cold`/`ready` state in health and the `_loading` flag behind it (nothing used it).
+- **Tests:** new `dev/test_api_token.py` (28 checks); full suite passes except `test_gui_apiserver`, `test_gui_filejob`, `test_single_instance`, `test_e2e_dictation`, `test_dictation_flow`, `test_paste_unit`, not run here because the owner's Saghi was running on the port (and model/clipboard needs).
+- **Next:** merge, then in the next release old clients without the token get 401.
+
 ## 2026-11-29 - Permissions lost after every install; sign with a stable identity (owner's Mac, branch `fix/stable-signing-identity`)
 **Area:** `saghi/bundle_sign.py`, `dev/test_bundle_sign.py`, `docs/BUILDING.md`.
 
