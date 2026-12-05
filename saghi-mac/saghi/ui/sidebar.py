@@ -190,10 +190,12 @@ class SidebarNav(QWidget):
         self.submenu.setMaximumHeight(0)
         v.addWidget(self.submenu)
 
+        self.meetings = self._add(v, NavRow("meetings", strings.NAV_MEETINGS, "filejob"))
         self.history = self._add(v, NavRow("history", strings.NAV_HISTORY, "history"))
         v.addStretch()
 
         self.home.clicked.connect(lambda: self.select("home"))
+        self.meetings.clicked.connect(lambda: self.select("meetings"))
         self.history.clicked.connect(lambda: self.select("history"))
         self.settings.clicked.connect(self._on_settings_clicked)
 

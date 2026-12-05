@@ -83,14 +83,14 @@ check(ctx.main_window.settings_page is not None, "settings page constructed")
 check(ctx.engine_status.state == "cold", "engine status starts cold (model not loaded at startup)")
 check(ctx.engine.is_loaded is False, "engine.is_loaded is False at startup (never loads eagerly)")
 nav = ctx.main_window.nav
-check(set(nav.rows) == {"home", "settings", "settings.dictation", "settings.text", "settings.app", "history"},
-      "sidebar: Home, Settings (Dictation / Text / App), History")
+check(set(nav.rows) == {"home", "settings", "settings.dictation", "settings.text", "settings.app", "meetings", "history"},
+      "sidebar: Home, Settings (Dictation / Text / App), Meetings, History")
 check(not nav.submenu_open, "the Settings sub-menu starts folded")
 
 # Switching pages must not raise; Settings opens its sub-menu and picks a section.
 for i, (key, page, section) in enumerate((
     ("home", 0, None), ("settings.dictation", 1, "dictation"), ("settings.text", 1, "text"),
-    ("settings.app", 1, "app"), ("history", 2, None),
+    ("settings.app", 1, "app"), ("meetings", 2, None), ("history", 3, None),
 )):
     nav.select(key)
     check(ctx.main_window.pages.currentIndex() == page, f"{key} shows page {page}")

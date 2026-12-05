@@ -1,6 +1,6 @@
 """
 Main window: a small macOS-style utility window. A sidebar (on the visual
-right in RTL) with three pages (Home, Configuration, History), the engine
+right in RTL) with three pages (Home, Configuration, Meetings, History), the engine
 status dot at its foot, and calm rounded cards for content. The file
 transcription page opens from Configuration as a separate small dialog.
 
@@ -31,6 +31,7 @@ from .engine_status import EngineStatusBridge
 from .filejob_page import FileJobPage
 from .history_page import HistoryPage
 from .home_page import HomePage
+from .meetings_page import MeetingsPage
 from .settings_page import SettingsPage
 from .sidebar import SidebarNav
 
@@ -164,6 +165,7 @@ class MainWindow(QMainWindow):
 
         self.home_page = HomePage(settings_manager)
         self.history_page = HistoryPage()
+        self.meetings_page = MeetingsPage(engine)
         self.filejob_page = FileJobPage(engine, engine_status, settings_manager=settings_manager)
         self.settings_page = SettingsPage(settings_manager)
         self.settings_page.history_cleared.connect(self.history_page.refresh)
@@ -184,6 +186,7 @@ class MainWindow(QMainWindow):
         for key, frame in (
             ("home", _PageFrame(strings.NAV_HOME, strings.PAGE_HOME_SUBTITLE, self.home_page)),
             ("settings", self._settings_frame),
+            ("meetings", _PageFrame(strings.NAV_MEETINGS, strings.PAGE_MEETINGS_SUBTITLE, self.meetings_page)),
             ("history", _PageFrame(strings.NAV_HISTORY, strings.PAGE_HISTORY_SUBTITLE, self.history_page)),
         ):
             self._page_index[key] = self.pages.count()
@@ -198,6 +201,10 @@ class MainWindow(QMainWindow):
 
         self._apply_theme()
         engine_status.status_changed.connect(self._on_engine_status_changed)
+
+    def set_dictation_busy_check(self, check) -> None:
+        """`check()` is True while a dictation is recording/processing: meeting imports wait for it."""
+        self.meetings_page.set_busy_check(check)
 
     def show_filejob(self) -> None:
         self.filejob_dialog.show()
@@ -239,6 +246,8 @@ class MainWindow(QMainWindow):
             self.home_page.refresh(count_up=True)
         elif top == "history":
             self.history_page.refresh()
+        elif top == "meetings":
+            self.meetings_page.refresh()
 
     def _on_engine_status_changed(self, state: str, device: str, stack_path: str) -> None:
         self.status_chip.setText(strings.format_engine_status(state, device))

@@ -2,6 +2,19 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-05 - Meetings foundation: store, import, page (branch `claude/meetings-core-d1ad31`)
+**Area:** new `saghi/meetings/` (store, importer, export), new `saghi/ui/meetings_page.py`, `saghi/ui/{mainwindow,sidebar,strings,app}.py`, three `dev/test_meetings_*.py`.
+
+- **What:** a "الاجتماعات" page in the sidebar. Import a recording (button or drag and drop), keep an inbox, open a meeting, click a line to correct it (saved as `edited_text`, search index updated), search across all meetings and jump to the line, export Markdown or RTL HTML, delete. Tables `meetings / segments / segments_fts / meeting_notes` are created lazily in `saghi.db`; `history` is untouched.
+- **Import:** `afconvert` to 16 kHz mono WAV (soundfile fallback for wav/flac), then the normal `FileJob` path with timestamps, current vocabulary applied. Runs on a QThread; lines wait while a dictation is in progress (engine proxy), and the page refuses to start while one is running. Flags: `repetition` (n-gram loop), `latin`, `number`.
+- **Search:** FTS5 trigram over `norm_text` (same normalization as `vocabulary.normalize`, leading ال dropped from longer query words); queries under 3 characters use LIKE.
+- **Corrections** call `saghi.vocab_store.learn` only if that module exists (guarded).
+- **Tests:** test_meetings_store 24, test_meetings_importer 20 (fake engine, ALAC m4a via afconvert on macOS), test_meetings_page 10; test_gui_smoke updated for the new sidebar entry (121 pass). `test_gui_apiserver` fails on clean origin/main too (engine not "cold"), not caused by this change.
+- **Not tested:** a real model transcription of a real meeting; real Voice Memos file; very long files; the page visually (no screenshot review).
+- **Known gap:** the transcribe.cpp "repetition retry" is not exposed by the engine, so the `repetition` flag comes only from the n-gram check.
+- **Wiring note:** one line added to `ui/app.py` so the page can ask the dictation controller whether it is busy.
+- **Next:** merge, then try an import of a short real recording on the owner's Mac.
+
 ## 2026-11-29 - Permissions lost after every install; sign with a stable identity (owner's Mac, branch `fix/stable-signing-identity`)
 **Area:** `saghi/bundle_sign.py`, `dev/test_bundle_sign.py`, `docs/BUILDING.md`.
 

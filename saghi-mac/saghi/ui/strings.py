@@ -78,6 +78,7 @@ def format_tray_engine_line(state: str, device: str) -> str:
 NAV_HOME = "الرئيسية"
 NAV_HISTORY = "السجل"
 NAV_FILEJOB = "تفريغ ملف"
+NAV_MEETINGS = "الاجتماعات"
 NAV_SETTINGS = "الإعدادات"
 
 PAGE_HOME_SUBTITLE = "ملخص استخدامك وكيف تبدأ"
@@ -87,6 +88,7 @@ SETTINGS_SUBTITLE_TEXT = "تنظيف النص وإعادة صياغته"
 SETTINGS_SUBTITLE_APP = "التشغيل والسجل والتحديثات"
 LOCAL_CHIP = "محلي، بدون إنترنت"
 PAGE_HISTORY_SUBTITLE = "كل ما كتبته بصوتك، محفوظ على جهازك فقط"
+PAGE_MEETINGS_SUBTITLE = "سجّل أو استورد اجتماعًا، وابحث فيه وصحّح نصه"
 PAGE_FILEJOB_SUBTITLE = "حوّل تسجيلًا صوتيًا أو مقطع فيديو طويلًا إلى نص"
 PAGE_SETTINGS_SUBTITLE = "كل التغييرات تُحفظ مباشرة"
 
@@ -470,3 +472,51 @@ def update_error(message: str) -> str:
 
 def tray_update_available_message(version: str) -> str:
     return f"الإصدار {isolate_ltr(version)} جاهز. افتح الإعدادات للتحديث."
+
+
+# ---- meetings page --------------------------------------------------------
+
+MEETINGS_IMPORT_BUTTON = "استيراد تسجيل"
+MEETINGS_IMPORT_DIALOG = "اختر تسجيل الاجتماع"
+MEETINGS_IMPORT_FILTER = "Audio (*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.mp4 *.caf *.mov *.aiff)"
+MEETINGS_DROP_HINT = "أو اسحب التسجيل إلى هنا"
+MEETINGS_SEARCH_PLACEHOLDER = "ابحث في كل الاجتماعات…"
+MEETINGS_EMPTY = "لا توجد اجتماعات بعد"
+MEETINGS_EMPTY_HINT = "استورد تسجيلًا من تطبيق المذكرات الصوتية أو من أي ملف صوت."
+MEETINGS_NO_RESULTS = "لا توجد نتائج مطابقة"
+MEETINGS_BACK = "رجوع"
+MEETINGS_DELETE = "حذف الاجتماع"
+MEETINGS_EXPORT_MD = "تصدير Markdown"
+MEETINGS_EXPORT_HTML = "تصدير HTML"
+MEETINGS_EXPORT_MD_FILTER = "Markdown (*.md)"
+MEETINGS_EXPORT_HTML_FILTER = "HTML (*.html)"
+MEETINGS_CONFIRM_DELETE_TITLE = "حذف هذا الاجتماع؟"
+MEETINGS_CONFIRM_DELETE_TEXT = "سيُحذف الاجتماع ونصه نهائيًا ولا يمكن استرجاعه."
+MEETINGS_EDIT_HINT = "اضغط على أي سطر لتصحيحه"
+MEETINGS_EDIT_SAVE = "حفظ التصحيح"
+MEETINGS_EDIT_CANCEL = "إلغاء"
+MEETINGS_EDIT_RESET = "استرجاع النص الأصلي"
+MEETINGS_FLAG_MARK = "⚑"
+MEETINGS_FLAG_LABELS = {
+    "repetition": "تكرار محتمل",
+    "latin": "حروف لاتينية",
+    "number": "يحتوي أرقامًا",
+}
+MEETINGS_STATUS_LABELS = {
+    "pending": "في الانتظار",
+    "transcribing": "جارٍ التفريغ",
+    "done": "جاهز",
+    "failed": "فشل",
+}
+MEETINGS_CANCEL_IMPORT = "إلغاء الاستيراد"
+MEETINGS_IMPORTING = "جارٍ تفريغ الاجتماع"
+MEETINGS_WAITING_DICTATION = "ينتظر انتهاء الإملاء…"
+MEETINGS_IMPORT_ERROR_PREFIX = "تعذر استيراد التسجيل: "
+MEETINGS_BUSY_DICTATION = "الإملاء يعمل الآن. حاول بعد انتهائه."
+MEETINGS_BUSY_IMPORT = "هناك استيراد جارٍ."
+MEETINGS_HEADER_LINES = "السطور"
+MEETINGS_SEARCH_HIT_TITLE = "نتائج البحث"
+
+
+def meetings_row_meta(date_text: str, duration_s: float, status: str) -> str:
+    return f"{date_text}  ·  {_format_duration(duration_s)}  ·  {MEETINGS_STATUS_LABELS.get(status, status)}"
