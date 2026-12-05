@@ -2,6 +2,14 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-05 - Light update only re-signs its own bundle (branch `fix/update-bundle-scope`)
+**Area:** `saghi/updater.py`, new `dev/test_update_bundle_scope.py`.
+
+- **Bug:** `apply_light` found the bundle to re-stamp and re-sign from `sys.executable`. Dev tests run with the installed app's Python (`mac_session.sh tests`), so `test_new_options.py` (a light update into a scratch folder) re-signed the owner's real Saghi.app ad hoc and set its version to the test value. macOS then refused to start the app and its permissions were lost. Happened once on the owner's Mac; the app was restored with its real identity and version.
+- **Fix:** the bundle now comes from the update target's path. A scratch target touches no bundle; the real app's own updates behave as before.
+- **Test:** `dev/test_update_bundle_scope.py` fails on the old code (4 checks), passes now. Full suite run with the installed app's Python; app signature and Info.plist checked unchanged before and after.
+- **Deleted:** nothing.
+
 ## 2026-11-29 - Permissions lost after every install; sign with a stable identity (owner's Mac, branch `fix/stable-signing-identity`)
 **Area:** `saghi/bundle_sign.py`, `dev/test_bundle_sign.py`, `docs/BUILDING.md`.
 
