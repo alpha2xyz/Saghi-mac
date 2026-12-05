@@ -2,6 +2,12 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-05 - Plan: learn from fixes after paste (branch `plan/paste-learning`, local only, nothing built)
+**Area:** `docs/PASTE_LEARNING.md` only.
+
+- The owner asked whether to merge unfd into Saghi. Answer: no merge (Swift vs Python, separate releases); take unfd's idea of reading the focused field through Accessibility so the dictionary learns from fixes made after a paste.
+- Plan written; step 0 is a log-only probe (which apps expose the field text). Waiting for the owner's go-ahead and his choice on the switch default.
+
 ## 2026-12-05 - Everything squashed into one PR (#24, branch `feat/meetings-dictionary-redesign`)
 **Area:** whole repo (one squash of the meetings, dictionary, minutes, models page, API token, window redesign and sound work).
 
