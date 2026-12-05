@@ -2,6 +2,12 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-05 - Plan: learn from fixes after paste (branch `plan/paste-learning`, local only, nothing built)
+**Area:** `docs/PASTE_LEARNING.md` only.
+
+- The owner asked whether to merge unfd into Saghi. Answer: no merge (Swift vs Python, separate releases); take unfd's idea of reading the focused field through Accessibility so the dictionary learns from fixes made after a paste.
+- Plan written. Step 0 built: `saghi/paste_probe.py` logs one line after each completed auto-paste (bundle id, field role, readable, contains the pasted text, size bucket; never the text; password fields skipped), on a daemon thread with a 0.25 s AX timeout. Test `dev/test_paste_probe.py`; suite 38/38. Installed on the owner's Mac for a day of normal use. **Remove the probe** when step 1 (the watcher) lands, or if the plan is dropped.
+
 ## 2026-12-05 - Everything squashed into one PR (#24, branch `feat/meetings-dictionary-redesign`)
 **Area:** whole repo (one squash of the meetings, dictionary, minutes, models page, API token, window redesign and sound work).
 
