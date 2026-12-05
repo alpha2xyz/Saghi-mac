@@ -5,6 +5,7 @@ Usage:
     python -m saghi.cli transcribe <audio> [--language ar|en] [--cleanup none|light|medium] [--json]
     python -m saghi.cli info
     python -m saghi.cli serve [--port 17865]
+    python -m saghi.cli token [--rotate]
     python -m saghi.cli filejob <audio> [--language ar] [--cleanup light] [--timestamps]
                                           [--chunk-s N] [--output-dir DIR]
 
@@ -171,6 +172,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_token(args: argparse.Namespace) -> int:
+    from . import api_token
+
+    print(api_token.rotate_token() if args.rotate else api_token.get_token())
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m saghi.cli")
     parser.add_argument(
@@ -204,6 +212,10 @@ def build_parser() -> argparse.ArgumentParser:
     # so `--help`/argparse setup never pulls in fastapi/uvicorn.
     p_serve.add_argument("--port", type=int, default=17865, help="Port to bind on 127.0.0.1 (default: 17865)")
     p_serve.set_defaults(func=cmd_serve)
+
+    p_token = subparsers.add_parser("token", help="Print the local API token (clients send it as a Bearer token)")
+    p_token.add_argument("--rotate", action="store_true", help="Replace the token with a new one first")
+    p_token.set_defaults(func=cmd_token)
 
     p_filejob = subparsers.add_parser(
         "filejob", help="Transcribe a long audio file: chunked, resumable, TXT/SRT/WebVTT export"

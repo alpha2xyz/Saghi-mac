@@ -10,7 +10,7 @@ Everything below lives in `~/Library/Application Support/Saghi/`:
 - **History.** The text of each dictation and file job is saved so you can find it again. Settings let you delete it after 7, 30 or 90 days, or clear it at any time.
 - **Settings** and a **log file** (`saghi.log`) that helps fix problems. The log holds timings and sound levels, not your words.
 
-The local API listens on `127.0.0.1` only, so other computers can't reach it.
+The local API listens on `127.0.0.1` only, so other computers can't reach it. Other programs on your Mac need a secret token to use it: it is created the first time Saghi starts and kept in a file in the folder above that only your macOS user can read (`api_token`). Web pages can't use the API: requests that come from a browser, or that are aimed at a different host name, are refused. Only the bare "is it running" check is open. Run `python -m saghi.cli token` to see the token, or add `--rotate` to replace it.
 
 ## What can leave your Mac (only if you turn it on)
 

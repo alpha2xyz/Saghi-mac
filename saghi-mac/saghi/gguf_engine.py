@@ -46,6 +46,7 @@ import numpy as np
 import soundfile as sf
 
 from .engine import SaghiEngine, TranscribeResult
+from .vocabulary import Vocabulary
 
 logger = logging.getLogger("saghi.gguf_engine")
 
@@ -210,9 +211,7 @@ class GgufEngine:
                 raise GgufEngineError(f"transcribe-cli not found ({cli}); set SAGHI_GGUF_CLI")
             if model is None or not model.exists():
                 raise GgufEngineError(f"GGUF model not found ({model}); set SAGHI_GGUF_MODEL")
-            from .vocabulary import Vocabulary
-
-            self._vocab = Vocabulary.load(self._vocab_arg)
+            self._vocab = Vocabulary.load_merged(self._vocab_arg)
             self.cli_path, self.model_path = cli, model
             self.device = "metal"
             self.stack_path = "gguf"
@@ -223,6 +222,16 @@ class GgufEngine:
 
     def unload(self) -> None:
         with self._lock:
+            self._ready = False
+
+    def set_model(self, model_path: Optional[Union[str, Path]]) -> None:
+        """Switch to another .gguf from the next take on.
+
+        Takes the same lock a transcription holds, so a take already running
+        finishes with the old model; the next one reloads with the new one.
+        """
+        with self._lock:
+            self._model_arg = str(model_path) if model_path else None
             self._ready = False
 
     # ---- core -------------------------------------------------------------
@@ -299,7 +308,8 @@ class GgufEngine:
         joined = " ".join(t.strip() for t, _ in results if t and t.strip())
         raw = strip_hesitation(joined)
         if self._vocab is not None:
-            raw = self._vocab.apply(raw)
+            # re-read so rules approved since load apply at once; falls back to the file
+            raw = Vocabulary.load_merged(self._vocab_arg).apply(raw)
         return raw
 
     def _result(self, raw_text, language, duration_s, inference_s, cleanup_level) -> TranscribeResult:

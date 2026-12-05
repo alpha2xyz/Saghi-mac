@@ -61,19 +61,24 @@ The **History** page keeps what you dictated. You can search it, copy, export an
 
 Saghi's waveform icon sits in the menu bar. While you dictate the waveform moves; while Saghi writes it keeps moving; then it goes still again. The notch stays closed and free for other apps, and clicking it does nothing for Saghi. Open Saghi's window from the menu-bar icon.
 
-Saghi plays its own soft sounds when recording starts, stops, or is thrown away (you can turn them off).
+Saghi plays soft sounds when recording starts, stops, or is thrown away (you can turn them off): a short rising ding to start and a warm two-note chime to stop.
 
 ### The window
 
 ![Saghi-mac settings](saghi-mac/dev/screenshots/window-settings-dictation.png)
 
-- **Home:** time saved, words dictated and time spoken, a reminder of your shortcut, and the speech model. Two are included, and you pick one: **Saghi Fast** (default): about 3 seconds per minute of speech, lighter on the Mac; and **Saghi Full**: closer to the original model, about 4 seconds per minute of speech. Both are GGUF quantizations of the same model (Fast is Q6_K, Full is Q8_0). A change applies after a restart.
-- **Settings,** split into **Dictation** (shortcut, tap-to-toggle, microphone, language, sounds, auto-paste), **Text** (clean-up level, optional rewrite) and **App** (launch at login, font, history, updates, file transcription, quit).
+- **Home:** time saved, words dictated and time spoken, and a reminder of your shortcut.
+- **Meetings:** import a meeting recording (Voice Memos or any audio file, or drag it in). Saghi writes the transcript on your Mac; tap a line to correct it. **Write minutes** asks a local model (Gemma 4 through [Ollama](https://ollama.com), installed separately) for a summary, decisions and tasks, each linked to its moment in the recording. Export as Markdown or a web page.
+- **File transcription:** turn any audio file into text.
 - **History:** everything you dictated, searchable.
+- **Dictionary:** words Saghi should always write your way. When you correct a word in a meeting, it shows up here as a suggestion; approve it once and it applies everywhere.
+- **Settings,** split into **Dictation** (shortcut, tap-to-toggle, microphone, language, sounds, auto-paste), **Text** (clean-up level, optional rewrite), **Models** (the speech model: **Saghi Fast**, the default, about 3 seconds per minute of speech, or **Saghi Full**, closer to the original model, about 4 seconds; both are GGUF quantizations, Q6_K and Q8_0; and the local model that writes minutes) and **App** (launch at login, font, history, updates, quit). `Cmd+,` opens Settings.
+
+![Saghi-mac meeting minutes](saghi-mac/dev/screenshots/window-meeting.png)
 
 The sidebar shows a blue **Local, no internet** dot and a green **Ready to dictate** dot. Closing the window only hides it; Saghi keeps running in the menu bar. There is no Dock icon.
 
-Your data lives in `~/Library/Application Support/Saghi/`. A local API listens on `127.0.0.1:17865` only, never on the network.
+Your data lives in `~/Library/Application Support/Saghi/`. A local API listens on `127.0.0.1:17865` only, never on the network. Every route except `/api/health` needs `Authorization: Bearer <token>`; the token is in `~/Library/Application Support/Saghi/api_token` (or run `python -m saghi.cli token`, add `--rotate` to replace it).
 
 ## Updating
 
@@ -165,13 +170,16 @@ MIT. See [LICENSE](LICENSE). The model and third-party libraries keep their own 
 
 ### النافذة
 
-- **الرئيسية:** الوقت الموفّر، وعدد الكلمات، ومدة الكلام، وتذكير باختصارك، والنموذج. فيه نموذجان وتختار واحدًا منهما: **صاغي السريع** (الافتراضي): حوالي 3 ثواني لكل دقيقة كلام وأخف على الجهاز، و**صاغي الكامل**: أقرب للنموذج الأصلي وحوالي 4 ثواني لكل دقيقة كلام. كلاهما نسخة GGUF مضغوطة من النموذج نفسه (السريع Q6_K والكامل Q8_0). التغيير يتطبق بعد إعادة التشغيل.
-- **الإعدادات** مقسمة إلى **الإملاء** (الاختصار، الضغط مرة يبدأ ويوقف، الميكروفون، اللغة، الأصوات، اللصق التلقائي)، و**النص** (مستوى التنظيف، وإعادة الصياغة الاختيارية)، و**التطبيق** (التشغيل عند بدء الجهاز، الخط، السجل، التحديثات، تفريغ ملف صوتي، إنهاء صاغي).
+- **الرئيسية:** الوقت الموفّر، وعدد الكلمات، ومدة الكلام، وتذكير باختصارك.
+- **الاجتماعات:** استورد تسجيل اجتماع (من المذكرات الصوتية أو أي ملف صوت، أو اسحبه للنافذة). صاغي يكتب النص على جهازك، واضغط على أي سطر لتصحيحه. زر **اكتب المحضر** يطلب من نموذج محلي (Gemma 4 عبر [Ollama](https://ollama.com)، يُثبّت لحاله) ملخصًا وقرارات ومهام، كل بند مربوط بوقته في التسجيل. وتقدر تصدّره ملف Markdown أو صفحة ويب.
+- **تفريغ ملف:** حوّل أي ملف صوت إلى نص.
 - **السجل:** كل ما أمليته، مع البحث.
+- **القاموس:** كلمات تبغى صاغي يكتبها دائمًا بطريقتك. إذا صحّحت كلمة في اجتماع تطلع هنا كاقتراح، تعتمدها مرة وتتطبق في كل مكان.
+- **الإعدادات** مقسمة إلى **الإملاء** (الاختصار، الضغط مرة يبدأ ويوقف، الميكروفون، اللغة، الأصوات، اللصق التلقائي)، و**النص** (مستوى التنظيف، وإعادة الصياغة الاختيارية)، و**النماذج** (نموذج الكلام: **صاغي السريع** وهو الافتراضي، حوالي 3 ثواني لكل دقيقة كلام، أو **صاغي الكامل** الأقرب للنموذج الأصلي، حوالي 4 ثواني؛ كلاهما نسخة GGUF مضغوطة Q6_K وQ8_0؛ والنموذج المحلي اللي يكتب المحضر)، و**التطبيق** (التشغيل عند بدء الجهاز، الخط، السجل، التحديثات، إنهاء صاغي). `Cmd+,` يفتح الإعدادات.
 
 في الشريط الجانبي نقطة زرقاء **محلي، بدون إنترنت** ونقطة خضراء **جاهز للإملاء**. إغلاق النافذة يخفيها فقط، ويبقى صاغي شغّال في شريط القوائم. ولا توجد أيقونة في الـ Dock.
 
-بياناتك في `~/Library/Application Support/Saghi/`. واجهة API محلية تعمل على `127.0.0.1:17865` فقط، ولا تستمع لأي اتصال من الشبكة.
+بياناتك في `~/Library/Application Support/Saghi/`. واجهة API محلية تعمل على `127.0.0.1:17865` فقط، ولا تستمع لأي اتصال من الشبكة. كل المسارات ما عدا `/api/health` تحتاج الترويسة `Authorization: Bearer <token>`، والرمز في `~/Library/Application Support/Saghi/api_token` (أو نفّذ `python -m saghi.cli token`، وأضف `--rotate` لتغييره).
 
 ## التحديث
 

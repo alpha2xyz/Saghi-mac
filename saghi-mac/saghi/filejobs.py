@@ -202,6 +202,9 @@ class FileJob:
         data_dir: Optional[Union[str, Path]] = None,
         save_to_history: bool = True,
         cancel_event: Optional[threading.Event] = None,
+        segment_max_s: float = MAX_SEGMENT_S,
+        segment_min_s: float = MIN_SEGMENT_S,
+        segment_min_silence_s: float = 0.15,
     ):
         # cancel_event: Phase 4 (GUI) addition -- the smallest clean cancel
         # hook, added because run()'s per-chunk loop had no way to stop
@@ -226,6 +229,11 @@ class FileJob:
         self._requested_chunk_s = chunk_s
         self.save_to_history = save_to_history
         self._cancel_event = cancel_event
+        # How each chunk is cut into model calls (defaults = file-job behaviour;
+        # meeting imports ask for longer windows, see meetings/importer.py).
+        self._segment_max_s = segment_max_s
+        self._segment_min_s = segment_min_s
+        self._segment_min_silence_s = segment_min_silence_s
 
         base_data_dir = Path(data_dir) if data_dir else paths.data_dir()
         base_data_dir.mkdir(parents=True, exist_ok=True)
@@ -433,7 +441,8 @@ class FileJob:
                     chunk_start_time_s = chunk["start_frame"] / sr_in if sr_in else 0.0
 
                     seg_bounds = split_into_segments(
-                        audio16, 16000, max_segment_s=MAX_SEGMENT_S, min_segment_s=MIN_SEGMENT_S
+                        audio16, 16000, max_segment_s=self._segment_max_s, min_segment_s=self._segment_min_s,
+                        min_silence_s=self._segment_min_silence_s,
                     )
 
                     seg_records = []

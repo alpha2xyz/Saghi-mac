@@ -83,24 +83,33 @@ check(ctx.main_window.settings_page is not None, "settings page constructed")
 check(ctx.engine_status.state == "cold", "engine status starts cold (model not loaded at startup)")
 check(ctx.engine.is_loaded is False, "engine.is_loaded is False at startup (never loads eagerly)")
 nav = ctx.main_window.nav
-check(set(nav.rows) == {"home", "settings", "settings.dictation", "settings.text", "settings.app", "history"},
-      "sidebar: Home, Settings (Dictation / Text / App), History")
+from saghi.ui import pages as page_registry  # noqa: E402
+
+check(set(nav.rows) == {"home", "meetings", "filejob", "history", "vocabulary", "settings", "settings.dictation",
+                        "settings.text", "settings.models", "settings.app"},
+      "sidebar: Home, Meetings, File, History, Dictionary; Settings (Dictation / Text / Models / App)")
+check(set(nav.rows) == {p.key for p in page_registry.PAGES} | {"settings"}, "the sidebar is built from pages.PAGES")
 check(not nav.submenu_open, "the Settings sub-menu starts folded")
 
-# Switching pages must not raise; Settings opens its sub-menu and picks a section.
-for i, (key, page, section) in enumerate((
-    ("home", 0, None), ("settings.dictation", 1, "dictation"), ("settings.text", 1, "text"),
-    ("settings.app", 1, "app"), ("history", 2, None),
-)):
-    nav.select(key)
-    check(ctx.main_window.pages.currentIndex() == page, f"{key} shows page {page}")
-    if section:
-        check(ctx.main_window.settings_page.current_section() == section, f"{key} shows the {section} sub-page")
-        check(nav.submenu_open, f"{key}: the sub-menu is open")
-        check(nav.rows["settings"].selected and nav.rows[key].selected, f"{key}: Settings and the entry are highlighted")
-check(not nav.submenu_open, "leaving Settings folds the sub-menu")
+# Switching pages must not raise; a Settings entry opens the sub-menu and shows its own page.
+win = ctx.main_window
+for index, spec in enumerate(page_registry.PAGES):
+    nav.select(spec.key)
+    check(win.pages.currentIndex() == index, f"{spec.key} shows its page")
+    check(win.title_label.text() == spec.title or spec.key == "meetings", f"{spec.key}: the toolbar shows its title")
+    if spec.group == page_registry.SETTINGS:
+        section = spec.key.split(".", 1)[1]
+        if section in win.settings_page.SECTION_KEYS:
+            check(win.pages.currentWidget() is win.settings_page.section_widget(section), f"{spec.key} shows the {section} group")
+        check(nav.submenu_open, f"{spec.key}: the sub-menu is open")
+        check(nav.rows["settings"].selected and nav.rows[spec.key].selected, f"{spec.key}: Settings and the entry are highlighted")
+    else:
+        check(not nav.submenu_open, f"{spec.key}: the sub-menu is folded")
+nav.select("history")
 nav.select("settings")
 check(nav.current == "settings.dictation", "clicking Settings opens its first section")
+win.navigate("models")
+check(nav.current == "settings.models", "an older page key still lands on its page")
 
 ctx.quit_fn()
 print("Test 1 passed.\n")

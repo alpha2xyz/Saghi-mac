@@ -13,6 +13,15 @@ Small reusable pieces of the macOS-style design (see theme.py):
                  title bar is merged into the content on macOS, see
                  macos_glass.py).
   icon(name)     SF Symbol icons (see sf_symbols.py), tinted per theme.
+  IconButton     a flat toolbar button: an SF Symbol (and optional text) that
+                 only shows a rounded highlight on hover.
+  PageBar        a page's strip in the window toolbar: title, then its actions.
+  Segmented      a macOS segmented control (two or three choices).
+  EmptyState     symbol + one sentence + optional button for an empty page.
+  TwoLineDelegate  list rows with a main line and a small secondary line.
+
+Anything that paints with theme colours has a restyle() method; the main
+window calls it on every descendant when light/dark changes.
 
 RTL: every row is a QHBoxLayout, which Qt mirrors automatically under the
 app-wide RightToLeft direction (ui/app.py) -- titles land on the right and
@@ -35,8 +44,10 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
+    QButtonGroup,
     QStackedWidget,
     QGraphicsOpacityEffect,
     QAbstractButton,
@@ -45,7 +56,11 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMessageBox,
+    QPushButton,
     QSizePolicy,
+    QStyle,
+    QStyledItemDelegate,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -138,6 +153,10 @@ def label(text: str = "", object_name: str = "", wrap: bool = False) -> QLabel:
         lbl.setObjectName(object_name)
     if wrap:
         lbl.setWordWrap(True)
+    if lbl.layoutDirection() == Qt.LayoutDirection.RightToLeft:
+        # Qt aligns a label by its text, so a Latin-only one (a model name, a
+        # size) would sit on the far side of an Arabic window.
+        lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignAbsolute | Qt.AlignmentFlag.AlignVCenter)
     return lbl
 
 
@@ -377,3 +396,269 @@ class FadeStack(QStackedWidget):
         anim.valueChanged.connect(frame)
         anim.finished.connect(done)
         anim.start(QVariantAnimation.DeletionPolicy.DeleteWhenStopped)
+
+
+# ---- toolbar pieces --------------------------------------------------------------
+
+
+class IconButton(QToolButton):
+    """A flat toolbar-style button: an SF Symbol, optional text beside it, a tooltip that names it."""
+
+    def __init__(self, symbol: str, tooltip: str, text: str = "", size: int = 16, danger: bool = False, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("toolbarButton")
+        self._symbol = symbol
+        self._size = size
+        self._danger = danger
+        self.setAutoRaise(True)
+        self.setToolTip(tooltip)
+        self.setAccessibleName(tooltip)
+        self.setIconSize(QSize(size, size))
+        if text:
+            self.setText(text)
+            self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        else:
+            self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+            self.setFixedSize(size + 14, size + 12)
+        self.restyle()
+
+    def set_symbol(self, symbol: str) -> None:
+        self._symbol = symbol
+        self.restyle()
+
+    def restyle(self) -> None:
+        t = theme.tokens()
+        color = QColor(t.danger) if self._danger else QColor(t.text)
+        faded = QColor(t.text_secondary)
+        faded.setAlpha(120)
+        ic = QIcon()
+        ic.addPixmap(icon_pixmap(self._symbol, self._size, color), QIcon.Mode.Normal)
+        ic.addPixmap(icon_pixmap(self._symbol, self._size, faded), QIcon.Mode.Disabled)
+        self.setIcon(ic)
+
+
+class ElidedLabel(QLabel):
+    """A one-line label that shortens with "…" instead of forcing its parent wider."""
+
+    def __init__(self, text: str = "", object_name: str = "", parent=None) -> None:
+        super().__init__(parent)
+        self._full = text
+        if object_name:
+            self.setObjectName(object_name)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(24)
+        super().setText(text)
+
+    def setText(self, text: str) -> None:  # noqa: N802 -- Qt API name
+        self._full = text
+        self._elide()
+
+    def text(self) -> str:
+        return self._full
+
+    def _elide(self) -> None:
+        shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, max(0, self.width() - 2))
+        super().setText(shown)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 -- Qt override
+        super().resizeEvent(event)
+        self._elide()
+
+    def sizeHint(self) -> QSize:  # noqa: N802 -- Qt override
+        return QSize(self.fontMetrics().horizontalAdvance(self._full) + 4, super().sizeHint().height())
+
+
+class PageBar(QWidget):
+    """A page's part of the window toolbar: [leading items] title ......... [actions].
+
+    The window puts it right after the sidebar toggle. A page that needs
+    toolbar items keeps one as `self.bar`; other pages get a title-only bar.
+    """
+
+    def __init__(self, title: str = "", parent=None) -> None:
+        super().__init__(parent)
+        self._h = QHBoxLayout(self)
+        self._h.setContentsMargins(0, 0, 0, 0)
+        self._h.setSpacing(4)
+        self.title = ElidedLabel(title, "toolbarTitle")
+        self._h.addWidget(self.title, 1)
+        self._lead = 0
+
+    def set_title(self, text: str) -> None:
+        self.title.setText(text)
+
+    def add_leading(self, widget: QWidget) -> QWidget:
+        """Before the title (a back button)."""
+        self._h.insertWidget(self._lead, widget)
+        self._lead += 1
+        return widget
+
+    def add(self, widget: QWidget) -> QWidget:
+        """An action at the trailing edge, in the order added."""
+        self._h.addWidget(widget)
+        return widget
+
+
+class Segmented(QWidget):
+    """A macOS segmented control. Same small API as QTabBar: addTab, currentIndex, setCurrentIndex, currentChanged."""
+
+    currentChanged = Signal(int)  # noqa: N815 -- mirrors QTabBar
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("segmented")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._h = QHBoxLayout(self)
+        self._h.setContentsMargins(2, 2, 2, 2)
+        self._h.setSpacing(2)
+        self._group = QButtonGroup(self)
+        self._group.setExclusive(True)
+        self._group.idToggled.connect(lambda i, on: on and self.currentChanged.emit(i))
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    def addTab(self, text: str) -> int:  # noqa: N802 -- mirrors QTabBar
+        b = QPushButton(text)
+        b.setObjectName("segment")
+        b.setCheckable(True)
+        b.setMinimumWidth(84)
+        index = len(self._group.buttons())
+        self._group.addButton(b, index)
+        self._h.addWidget(b)
+        if index == 0:
+            b.setChecked(True)
+        return index
+
+    def count(self) -> int:
+        return len(self._group.buttons())
+
+    def currentIndex(self) -> int:  # noqa: N802 -- mirrors QTabBar
+        return self._group.checkedId()
+
+    def setCurrentIndex(self, index: int) -> None:  # noqa: N802 -- mirrors QTabBar
+        b = self._group.button(index)
+        if b is not None:
+            b.setChecked(True)
+
+
+class EmptyState(QWidget):
+    """What an empty page shows: a symbol, a title, one sentence, and at most one button."""
+
+    def __init__(self, symbol: str, title: str, hint: str = "", button: Optional[QPushButton] = None, parent=None) -> None:
+        super().__init__(parent)
+        self._symbol = symbol
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 0, 24, 0)
+        v.setSpacing(6)
+        v.addStretch(2)
+        self.icon = QLabel()
+        self.icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(self.icon)
+        v.addSpacing(6)
+        self.title = label(title, "emptyTitle")
+        self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(self.title)
+        self.hint = label(hint, "secondaryText", wrap=True)
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.hint.setVisible(bool(hint))
+        v.addWidget(self.hint)
+        self.button = button
+        if button is not None:
+            v.addSpacing(10)
+            v.addWidget(button, 0, Qt.AlignmentFlag.AlignHCenter)
+        v.addStretch(3)
+        self.restyle()
+
+    def set_text(self, title: str, hint: str = "") -> None:
+        self.title.setText(title)
+        self.hint.setText(hint)
+        self.hint.setVisible(bool(hint))
+
+    def restyle(self) -> None:
+        self.icon.setPixmap(icon_pixmap(self._symbol, 44, QColor(theme.tokens().text_secondary)))
+
+
+# ---- list rows ------------------------------------------------------------------------
+
+ROLE_MAIN = Qt.ItemDataRole.UserRole + 20  # the row's main line
+ROLE_META = Qt.ItemDataRole.UserRole + 21  # the small secondary line
+ROLE_HEADING = Qt.ItemDataRole.UserRole + 22  # True: a group heading, not a row
+
+
+class TwoLineDelegate(QStyledItemDelegate):
+    """Rounded two-line rows: a main line and a small secondary one.
+
+    meta_first: the small line sits above the main one (History: date, then text)
+    instead of below it (Meetings: title, then time and length).
+    accent_selection: the selected row gets the accent capsule; False for lists
+    where a click opens the row instead of selecting it.
+    """
+
+    _PAD_Y = 8
+    _GAP = 2
+
+    def __init__(self, parent=None, meta_first: bool = False, accent_selection: bool = True) -> None:
+        super().__init__(parent)
+        self._meta_first = meta_first
+        self._accent = accent_selection
+
+    @staticmethod
+    def _fonts():
+        body = QApplication.font()
+        small = QFont(body)
+        if small.pixelSize() > 0:
+            small.setPixelSize(max(9, small.pixelSize() - 2))
+        else:
+            small.setPointSizeF(max(8.0, small.pointSizeF() - 2))
+        return small, body
+
+    def sizeHint(self, option, index) -> QSize:  # noqa: N802 -- Qt override
+        small, body = self._fonts()
+        if index.data(ROLE_HEADING):
+            return QSize(option.rect.width(), QFontMetrics(small).height() + 16)
+        h = QFontMetrics(small).height() + self._GAP + QFontMetrics(body).height() + 2 * self._PAD_Y + 4
+        return QSize(option.rect.width(), h)
+
+    def paint(self, painter: QPainter, option, index) -> None:
+        t = theme.tokens()
+        small, body = self._fonts()
+        rtl = option.direction == Qt.LayoutDirection.RightToLeft
+        align = Qt.AlignmentFlag.AlignRight if rtl else Qt.AlignmentFlag.AlignLeft
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(option.rect).adjusted(4, 2, -4, -2)
+        if index.data(ROLE_HEADING):
+            small.setWeight(QFont.Weight.DemiBold)
+            painter.setFont(small)
+            painter.setPen(QPen(QColor(t.text_secondary)))
+            painter.drawText(rect.adjusted(12, 6, -12, 0), int(align | Qt.AlignmentFlag.AlignVCenter), index.data(ROLE_MAIN) or "")
+            painter.restore()
+            return
+        selected = self._accent and bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        if selected or hovered:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(t.accent) if selected else theme.qcolor(t.hover))
+            painter.drawRoundedRect(rect, 9, 9)
+
+        primary = QColor(t.accent_text) if selected else QColor(t.text)
+        secondary = QColor(255, 255, 255, 200) if selected else QColor(t.text_secondary)
+        text_rect = rect.adjusted(12, self._PAD_Y, -12, -self._PAD_Y)
+        fm_small, fm = QFontMetrics(small), QFontMetrics(body)
+        meta_y = text_rect.top() if self._meta_first else text_rect.top() + fm.height() + self._GAP
+        main_y = text_rect.top() + fm_small.height() + self._GAP if self._meta_first else text_rect.top()
+
+        painter.setFont(small)
+        painter.setPen(QPen(secondary))
+        painter.drawText(
+            QRectF(text_rect.left(), meta_y, text_rect.width(), fm_small.height()),
+            int(align | Qt.AlignmentFlag.AlignVCenter),
+            fm_small.elidedText(index.data(ROLE_META) or "", Qt.TextElideMode.ElideRight, int(text_rect.width())),
+        )
+        painter.setFont(body)
+        painter.setPen(QPen(primary))
+        painter.drawText(
+            QRectF(text_rect.left(), main_y, text_rect.width(), fm.height()),
+            int(align | Qt.AlignmentFlag.AlignVCenter),
+            fm.elidedText(index.data(ROLE_MAIN) or "", Qt.TextElideMode.ElideRight, int(text_rect.width())),
+        )
+        painter.restore()

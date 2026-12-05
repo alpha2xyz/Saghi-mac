@@ -1,9 +1,11 @@
 """
-Configuration page: live-editing controls for the user-facing settings
-(the floating-pill / waveform / glass options are gone: the notch replaces
-the pill; their fields stay in settings.py untouched). Every control writes through SettingsManager.update() immediately
-on change -- no separate "Save" button, matching settings.py's atomic-
-write-on-every-change design.
+Settings: live-editing controls for the user-facing settings. Every control
+writes through SettingsManager.update() immediately on change -- no separate
+"Save" button, matching settings.py's atomic-write-on-every-change design.
+
+SettingsPage owns the controls and is never shown itself: its three groups
+(Dictation / Text / App) are separate widgets (`section_widget(key)`) that the
+window lists as pages (ui/pages.py).
 
 Laid out like macOS System Settings: section titles over rounded cards
 (widgets.SettingsCard), switches instead of checkboxes.
@@ -311,8 +313,7 @@ class SettingsPage(QWidget):
     check_updates_requested = Signal()
     # Emitted after "clear all history" so the History page can refresh.
     history_cleared = Signal()
-    # Open the file-transcription sheet / quit Saghi: the window owns both.
-    filejob_requested = Signal()
+    # Quit Saghi: the app owns that.
     quit_requested = Signal()
     # True while the shortcut recorder is listening, False when it is done: the
     # app pauses the global hotkey in between (DictationController).
@@ -323,14 +324,11 @@ class SettingsPage(QWidget):
         self._sm = settings_manager
         s = settings_manager.current
 
-        # Three sub-pages (Dictation / Text / App), picked from the sidebar's
-        # Settings sub-menu (MainWindow), each short enough to need little scrolling.
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        self.sections = widgets.FadeStack()
-        outer.addWidget(self.sections)
+        # Three groups (Dictation / Text / App), each its own scrolling widget that
+        # the window shows as a page (pages.PAGES); this object only owns the controls.
+        self._sections = {}
         columns = []
-        for _ in range(3):
+        for name in self.SECTION_KEYS:
             scroll = QScrollArea()
             scroll.setObjectName("pageScroll")
             scroll.setWidgetResizable(True)
@@ -340,10 +338,10 @@ class SettingsPage(QWidget):
             body.setObjectName("scrollBody")
             scroll.setWidget(body)
             col = QVBoxLayout(body)
-            col.setContentsMargins(24, 0, 24, 20)
+            col.setContentsMargins(24, 8, 24, 20)
             col.setSpacing(16)
             columns.append(col)
-            self.sections.addWidget(scroll)
+            self._sections[name] = scroll
         col_dictation, col_text, col_app = columns
 
         # ---- الإملاء --------------------------------------------------------
@@ -518,10 +516,6 @@ class SettingsPage(QWidget):
         self.check_updates_btn.clicked.connect(self.check_updates_requested.emit)
         app_card.add_row(strings.SETTINGS_VERSION_LABEL, self.check_updates_btn, strings.version_label(__version__))
 
-        self.filejob_btn = QPushButton(strings.SETTINGS_FILEJOB_BUTTON)
-        self.filejob_btn.clicked.connect(self.filejob_requested.emit)
-        app_card.add_row(strings.SETTINGS_FILEJOB_LABEL, self.filejob_btn, strings.PAGE_FILEJOB_SUBTITLE)
-
         self.quit_btn = QPushButton(strings.SETTINGS_QUIT_BUTTON)
         self.quit_btn.clicked.connect(self.quit_requested.emit)
         app_card.add_row(strings.SETTINGS_QUIT_LABEL, self.quit_btn, strings.SETTINGS_QUIT_HINT)
@@ -531,7 +525,8 @@ class SettingsPage(QWidget):
 
         # Long item texts (hotkey, microphone names) must not widen the page:
         # a fixed field width, the full text stays readable in the open list.
-        for combo in self.findChildren(QComboBox):
+        combos = [c for scroll in self._sections.values() for c in scroll.findChildren(QComboBox)]
+        for combo in combos:
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(8)
             combo.setMinimumWidth(0)
@@ -542,16 +537,13 @@ class SettingsPage(QWidget):
         for col in columns:
             col.addStretch()
 
-    # ---- sub-pages --------------------------------------------------------
+    # ---- groups ------------------------------------------------------------
 
     SECTION_KEYS = ("dictation", "text", "app")
 
-    def show_section(self, key: str) -> None:
-        """Show one sub-page: "dictation" | "text" | "app"."""
-        self.sections.setCurrentIndex(self.SECTION_KEYS.index(key))
-
-    def current_section(self) -> str:
-        return self.SECTION_KEYS[self.sections.currentIndex()]
+    def section_widget(self, key: str) -> QWidget:
+        """The scrolling widget of one group: "dictation" | "text" | "app"."""
+        return self._sections[key]
 
     # ---- helpers ----------------------------------------------------------
 
@@ -575,10 +567,6 @@ class SettingsPage(QWidget):
             self.mic_combo.setCurrentIndex(next((i for i, (v, _l) in enumerate(options) if v == saved), 0))
         finally:
             self.mic_combo.blockSignals(False)
-
-    def showEvent(self, event) -> None:  # noqa: N802 -- Qt override
-        super().showEvent(event)
-        self.refresh_microphones()
 
     def refresh_history_count(self) -> None:
         try:

@@ -2,11 +2,11 @@
 History page: search saved transcripts (saghi.history.search(), SQLite --
 see history.py) and show the full text of a selected entry.
 
-Layout: a list of two-line entries on one side (date + source, then the
-start of the text), the selected entry in a card on the other side with
-its details (duration, language, cleanup level) and actions: copy, raw
-text, export as a .txt file, delete. An empty history shows a friendly
-empty state instead of two blank panes.
+Layout: a list of two-line entries (date + source, then the start of the
+text) and the selected entry in a card with its details (duration, language,
+cleanup level) and actions: copy, raw text, export as a .txt file, delete.
+The two sit side by side in a wide window and stack in a narrow one. An
+empty history shows a friendly empty state instead of two blank panes.
 
 Entries are written by api.py, filejobs.py and ui/dictation.py; this page
 only reads them, deletes single entries, and exports them.
@@ -18,13 +18,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -32,21 +30,18 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSplitter,
     QStackedWidget,
-    QStyle,
-    QStyledItemDelegate,
     QVBoxLayout,
     QWidget,
 )
 
 from .. import history
-from . import strings, theme, widgets
+from . import strings, widgets
 
 _SEARCH_LIMIT = 50
+# From this page width the list and the text sit side by side.
+_SIDE_BY_SIDE_WIDTH = 620
 
 _ROLE_ID = Qt.ItemDataRole.UserRole
-_ROLE_DATE = Qt.ItemDataRole.UserRole + 1
-_ROLE_META = Qt.ItemDataRole.UserRole + 2
-_ROLE_SNIPPET = Qt.ItemDataRole.UserRole + 3
 
 
 def _format_created_at(iso_str: str) -> str:
@@ -67,72 +62,6 @@ def _format_created_at(iso_str: str) -> str:
         return strings.isolate_ltr(iso_str)
 
 
-class _EntryDelegate(QStyledItemDelegate):
-    """Paints each entry as a rounded two-line row; the selected one gets the accent capsule."""
-
-    # Row height follows the font's real line heights, so the two lines never overlap.
-    _PAD_Y = 8
-    _GAP = 2
-
-    @staticmethod
-    def _fonts():
-        body = QApplication.font()
-        small = QFont(body)
-        if small.pixelSize() > 0:
-            small.setPixelSize(max(9, small.pixelSize() - 2))
-        else:
-            small.setPointSizeF(max(8.0, small.pointSizeF() - 2))
-        return small, body
-
-    def sizeHint(self, option, index) -> QSize:  # noqa: N802 -- Qt override
-        small, body = self._fonts()
-        h = QFontMetrics(small).height() + self._GAP + QFontMetrics(body).height() + 2 * self._PAD_Y + 4
-        return QSize(option.rect.width(), h)
-
-    def paint(self, painter: QPainter, option, index) -> None:
-        t = theme.tokens()
-        painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        rect = QRectF(option.rect).adjusted(4, 2, -4, -2)
-        selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
-        if selected:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(t.accent))
-            painter.drawRoundedRect(rect, 9, 9)
-        elif hovered:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(theme.qcolor(t.hover))
-            painter.drawRoundedRect(rect, 9, 9)
-
-        primary = QColor(t.accent_text) if selected else QColor(t.text)
-        secondary = QColor(255, 255, 255, 200) if selected else QColor(t.text_secondary)
-        text_rect = rect.adjusted(12, self._PAD_Y, -12, -self._PAD_Y)
-        align = Qt.AlignmentFlag.AlignRight if option.direction == Qt.LayoutDirection.RightToLeft else Qt.AlignmentFlag.AlignLeft
-
-        small, body = self._fonts()
-        painter.setFont(small)
-        painter.setPen(QPen(secondary))
-        top = f"{index.data(_ROLE_DATE)}  ·  {index.data(_ROLE_META)}"
-        fm_small = QFontMetrics(small)
-        painter.drawText(
-            QRectF(text_rect.left(), text_rect.top(), text_rect.width(), fm_small.height()),
-            int(align | Qt.AlignmentFlag.AlignVCenter),
-            fm_small.elidedText(top, Qt.TextElideMode.ElideRight, int(text_rect.width())),
-        )
-
-        painter.setFont(body)
-        painter.setPen(QPen(primary))
-        fm = QFontMetrics(body)
-        snippet = index.data(_ROLE_SNIPPET) or ""
-        painter.drawText(
-            QRectF(text_rect.left(), text_rect.top() + fm_small.height() + self._GAP, text_rect.width(), fm.height()),
-            int(align | Qt.AlignmentFlag.AlignVCenter),
-            fm.elidedText(snippet, Qt.TextElideMode.ElideRight, int(text_rect.width())),
-        )
-        painter.restore()
-
-
 class HistoryPage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -142,35 +71,30 @@ class HistoryPage(QWidget):
         self._showing_raw = False
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 0, 24, 16)
+        layout.setContentsMargins(24, 8, 24, 16)
         layout.setSpacing(10)
 
-        top_row = QHBoxLayout()
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText(strings.HISTORY_SEARCH_PLACEHOLDER)
         self.search_box.setClearButtonEnabled(True)
         self.search_box.setMaximumWidth(360)
         self.search_box.textChanged.connect(self._on_search_changed)
-        top_row.addWidget(self.search_box)
-        top_row.addStretch()
-        self.refresh_btn = QPushButton(strings.HISTORY_REFRESH)
-        self.refresh_btn.clicked.connect(self.refresh)
-        top_row.addWidget(self.refresh_btn)
-        layout.addLayout(top_row)
+        layout.addWidget(self.search_box)
 
         # ---- list + detail --------------------------------------------------
         self._stack = QStackedWidget()
         layout.addWidget(self._stack, 1)
 
-        splitter = QSplitter(Qt.Orientation.Vertical)  # stacked: the window is small
+        splitter = QSplitter(Qt.Orientation.Vertical)  # resizeEvent turns it sideways when there is room
         splitter.setChildrenCollapsible(False)
         splitter.setHandleWidth(10)
+        self._splitter = splitter
 
         list_card = widgets.SettingsCard()
         list_card.layout().setContentsMargins(6, 6, 6, 6)
         self.results_list = QListWidget()
         self.results_list.setObjectName("historyList")
-        self.results_list.setItemDelegate(_EntryDelegate(self.results_list))
+        self.results_list.setItemDelegate(widgets.TwoLineDelegate(self.results_list, meta_first=True))
         self.results_list.setMouseTracking(True)
         self.results_list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         # Long entries would otherwise force a horizontal scrollbar -- the
@@ -211,7 +135,7 @@ class HistoryPage(QWidget):
         btn_row.addWidget(self.export_btn)
         btn_row.addStretch()
 
-        self.delete_btn = QPushButton(strings.HISTORY_DELETE_BUTTON)
+        self.delete_btn = widgets.IconButton("trash", strings.HISTORY_DELETE_BUTTON)
         self.delete_btn.clicked.connect(lambda: self.delete_selected())
         btn_row.addWidget(self.delete_btn)
         dl.addLayout(btn_row)
@@ -221,20 +145,10 @@ class HistoryPage(QWidget):
         self._stack.addWidget(splitter)
 
         # ---- empty state ---------------------------------------------------------
-        empty = QWidget()
-        ev = QVBoxLayout(empty)
-        ev.addStretch()
-        self._empty_icon = QLabel()
-        self._empty_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        ev.addWidget(self._empty_icon)
-        self.empty_title = widgets.label(strings.HISTORY_EMPTY, "emptyTitle")
-        self.empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        ev.addWidget(self.empty_title)
-        self.empty_hint = widgets.label(strings.HISTORY_EMPTY_HINT, "secondaryText", wrap=True)
-        self.empty_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        ev.addWidget(self.empty_hint)
-        ev.addStretch(2)
-        self._stack.addWidget(empty)
+        self.empty = widgets.EmptyState("doc.text", strings.HISTORY_EMPTY, strings.HISTORY_EMPTY_HINT)
+        self.empty_title = self.empty.title
+        self.empty_hint = self.empty.hint
+        self._stack.addWidget(self.empty)
 
         self.refresh()
 
@@ -253,9 +167,8 @@ class HistoryPage(QWidget):
             date = _format_created_at(e["created_at"])
             item = QListWidgetItem(f"{date}  —  {first_line}")
             item.setData(_ROLE_ID, e["id"])
-            item.setData(_ROLE_DATE, date)
-            item.setData(_ROLE_META, strings.history_source_label(e.get("source", "")))
-            item.setData(_ROLE_SNIPPET, first_line)
+            item.setData(widgets.ROLE_META, f"{date}  ·  {strings.history_source_label(e.get('source', ''))}")
+            item.setData(widgets.ROLE_MAIN, first_line)
             self.results_list.addItem(item)
         self.results_list.blockSignals(False)
 
@@ -270,10 +183,23 @@ class HistoryPage(QWidget):
             self._show_empty(searching=bool(query))
 
     def _show_empty(self, searching: bool) -> None:
-        self._empty_icon.setPixmap(widgets.icon_pixmap("empty", 48, QColor(theme.tokens().text_secondary)))
-        self.empty_title.setText(strings.HISTORY_NO_RESULTS if searching else strings.HISTORY_EMPTY)
-        self.empty_hint.setVisible(not searching)
+        self.empty.set_text(
+            strings.HISTORY_NO_RESULTS if searching else strings.HISTORY_EMPTY,
+            "" if searching else strings.HISTORY_EMPTY_HINT,
+        )
         self._stack.setCurrentIndex(1)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 -- Qt override
+        super().resizeEvent(event)
+        wide = event.size().width() >= _SIDE_BY_SIDE_WIDTH
+        want = Qt.Orientation.Horizontal if wide else Qt.Orientation.Vertical
+        if self._splitter.orientation() != want:
+            self._splitter.setOrientation(want)
+            if wide:  # the list keeps a readable width, the text takes the rest
+                side = max(240, int(event.size().width() * 0.38))
+                self._splitter.setSizes([side, max(1, event.size().width() - side)])
+            else:
+                self._splitter.setSizes([1, 1])
 
     def _set_actions_enabled(self, enabled: bool) -> None:
         for btn in (self.copy_btn, self.raw_toggle_btn, self.export_btn, self.delete_btn):

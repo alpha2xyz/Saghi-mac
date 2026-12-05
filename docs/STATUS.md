@@ -2,6 +2,51 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-05 - Start and stop tones now match Hermes (branch `claude/ui-redesign-de390f`, local only, installed on the owner's Mac as 0.3.3.49)
+**Area:** `saghi/ui/sounds.py`, `saghi/ui/assets/sounds/stop.wav`, `dev/make_sounds.py`, new `dev/test_sounds.py`.
+
+- The owner asked for the end-of-recording sound to match the Hermes desktop app. Hermes' default turn-end cue ("Two-note comfort": E4 then C4 over C3, 3.8 kHz low-pass, short noise reverb, MIT) is redone in numpy in `make_sounds.py` (fixed seed) and replaces the old 0.2 s pluck. Stop volume 0.32 -> 0.5 (the chime is low and soft). Start, discard and error tones unchanged.
+- Saghi has no live meeting recorder (meetings are imported files), so only dictation's stop tone changed.
+- `test_sounds.py` fails on the old file (0.2 s) and passes now. Full suite with the installed app's Python: 37/37. Installed and signed (team id unchanged); log shows the hotkey started, no permission warnings.
+- Then the owner picked Hermes' rising "listening" chime (G5 -> C6, `wake-sound.ts`) for the start tone too; installed as 0.3.3.50. Suite 37/37.
+
+## 2026-12-05 - Whole-window redesign to the macOS guidelines (branch `claude/ui-redesign-de390f`, local only, NOT pushed, NOT installed)
+**Area:** all of `saghi/ui/` (new `pages.py`), `saghi/models.py` (`format_size` only), new `docs/UI_DESIGN.md`, new `dev/test_ui_redesign.py`, rewritten `dev/grab_screens.py`, updated `dev/test_{gui_smoke,sidebar_fold,models_page,home_page,vocab_integration,sf_symbols}.py`. Dictation (hotkey, recorder, paste, engine) untouched.
+
+- **Spec:** `docs/UI_DESIGN.md` (navigation, each page, toolbar items, why, deviations). Reference: Apple HIG pages and the `apple-human-interface-skills` Claude skill (linked there).
+- **Structure:** `saghi/ui/pages.py` is the one list of pages (key, title, symbol, group, builder, on-show, badge). Sidebar, page stack, toolbar titles and `MainWindow.navigate()` are built from it; a new page is one entry.
+- **Owner complaints, each with checks in `dev/test_ui_redesign.py` (28 of the first 36 failed before; 39 checks now):**
+  1. File transcription is a sidebar page («تفريغ ملف»), no longer a button in Settings > App; its dialog is gone.
+  2. A meeting's actions are toolbar items: back, «اكتب المحضر», export (`square.and.arrow.up`, menu), delete (`trash`). No «المزيد».
+  3. Dictionary: one sentence says what it does; each suggestion shows the right word, what was written instead and the sentence; one button «اعتمد», a small x dismisses (archived, not suggested again); «كلماتي» with a trash button each and two fields to add a word. It moved to the main sidebar with a count of waiting suggestions.
+  4. Sidebar toggle is a flat `sidebar.right` button at the top of the window beside the sidebar, in a toolbar row that also carries the page title and the page's actions.
+  5. Models > minutes: no «تلقائي» row; the recommended model is preselected (nothing is written until the user picks) and marked «موصى به» once.
+  6. Also: page subtitles removed (the toolbar names the page); empty states with a symbol, a sentence and the next action; meetings list and history rows drawn the same way; History is side by side in a wide window; Latin-only labels (model names, sizes) sit on the reading side; selection uses the system accent colour instead of the pale text-highlight tint (white text on it was unreadable); the Home page no longer repeats the model picker (it lives on the Models page, with the restart note and button); default window 820x600; Cmd+, opens Settings.
+- **Tests:** full suite (36 files, all but the 5 Mac/port tests) passes with the installed app's Python. Installed Saghi.app signature and Info.plist hash identical before and after.
+- **Screenshots:** every page, light and dark, wide and narrow, looked at in Qt's Fusion style and in the real macOS control style (window never shown on screen). Not committed.
+- **Not done / not verified:** not installed, not pushed, not tried by the owner. Not seen in the real running window (real title bar, mouse hover, VoiceOver). The toolbar is not merged into the title bar. (README images were refreshed later the same day.)
+- **Deleted:** the file-transcription dialog and its Settings row; the Home page model card (and its tests, moved to `test_models_page.py`); `VocabularyPage.offer_learn` and `show_header`; History's own row delegate and refresh button; the sidebar version line; the «المزيد» menu; page-subtitle and other unused strings; the old `grab_screens.py` body (replaced).
+
+## 2026-12-05 - Layout like common meeting apps (local branch `local/ui-layout`, NOT pushed)
+**Area:** `saghi/ui/{mainwindow,sidebar,meetings_page,strings}.py`, `saghi/meetings/export.py`, new `dev/test_sidebar_fold.py`, updated `dev/test_gui_smoke.py`, `dev/test_meetings_page.py`. Built on the Models page branch.
+
+- **Owner feedback:** the fixed sidebar ate the room in a small window; buttons and the import percent were clipped; a layout like other meeting apps (daily pages, settings with sections, meeting tabs) reads better.
+- **Sidebar:** folds away below 760 px and has a toggle button at any width; window minimum is now 440x420. Order: Home, Meetings, History, then Settings at the foot with Dictation, Text, Models, Dictionary, App inside it.
+- **Meeting page:** Summary / Transcript tabs (opens on Summary when minutes exist); export and delete moved into one «المزيد» menu; minutes use plain bullet lines (Qt put RTL list bullets on their own line); an action with an owner and no due date no longer shows «(name، )».
+- **Meetings list:** grouped under «اليوم» / «أمس» / date headings; rows show the time.
+- **Import:** the percent is in the label, not clipped inside the bar.
+- **Deleted:** nothing.
+
+## 2026-12-05 - Models page «النماذج» (branch `claude/models-page-3c5411`, local only, NOT pushed)
+**Area:** new `saghi/models.py`, `saghi/ui/models_page.py`, `dev/test_models_page.py`; small edits in `llm.py`, `settings.py`, `meetings/notes.py`, `gguf_engine.py`, sidebar, main window, strings.
+
+- **Page:** sidebar entry «النماذج». Transcription: the `.gguf` files found in the app (Q6_K fast, Q8_0 full, any other file), active one marked; the choice writes the same settings the Home page uses (`gguf_variant` / `gguf_model`). Minutes: Ollama models from `/api/tags` (name, size), recommended one marked, plus an "automatic" row.
+- **No freeze:** the Ollama list is fetched on a worker thread, 127.0.0.1 only, 2 s timeout. If Ollama is not running the page shows a plain Arabic hint.
+- **Apply on next take:** `GgufEngine.set_model()` swaps the file under the engine lock, so a dictation in progress finishes with the old model and the next take reloads. The Home page's "restart" note can still show after a switch here (cosmetic). PyTorch (developer machines) still needs a restart; the page says so.
+- **Settings:** new `minutes_model` (default "" = unchanged behaviour). `notes.default_backend()` uses it when that model is installed, else falls back to `detect()`.
+- **Test:** `dev/test_models_page.py` (fake Ollama server, fake model files, 22 checks); fails on the old code (no `saghi.models`). `test_gui_smoke.py` updated for the extra sidebar entry. Full suite (all but the 5 Mac/port tests) passes with the installed app's Python. Installed Saghi.app signature and Info.plist hash identical before and after.
+- **Not done:** not installed, not pushed, not tried by the owner; no picker for the LLM beyond Ollama.
+- **Deleted:** nothing.
 ## 2026-12-05 - Light update only re-signs its own bundle (branch `fix/update-bundle-scope`)
 **Area:** `saghi/updater.py`, new `dev/test_update_bundle_scope.py`.
 
@@ -9,6 +54,70 @@ Newest first. Every session adds an entry before it ends.
 - **Fix:** the bundle now comes from the update target's path. A scratch target touches no bundle; the real app's own updates behave as before.
 - **Test:** `dev/test_update_bundle_scope.py` fails on the old code (4 checks), passes now. Full suite run with the installed app's Python; app signature and Info.plist checked unchanged before and after.
 - **Deleted:** nothing.
+## 2026-12-05 - Integration of the five meetings branches (local branch `local/meetings-integration`, NOT pushed)
+**Area:** merges of `claude/api-token-3e83ab`, `claude/vocab-learn-abeda3`, `claude/meetings-core-d1ad31`, `claude/live-capture-proto-f626cc`, `claude/llm-minutes-497dc4`, plus fixes on top. The owner asked to keep everything local until they review the version; nothing installed on the owner's Mac.
+
+- **Wired:** Dictionary page in the sidebar («القاموس»); "write minutes" button on a meeting (local model via Ollama, checked by `saghi.minutes`, saved in `meeting_notes`, time links jump to the line, included in Markdown/HTML export); user corrections are the evidence the minutes use.
+- **Fix, critical (also on main):** `updater.apply_light` re-signed and re-stamped the bundle derived from the running Python, so `dev/test_*` run with the installed app's Python re-signed the owner's Saghi.app ad hoc and set its version to the test value; the app then would not start. Now the bundle comes from the target package path. Test: `dev/test_update_bundle_scope.py`. The owner's app was restored with its real identity and version. Fixed on main too by PR #23.
+- **Fix:** dictation stalled ~5 s when `saghi.db` was locked (approved rules re-read on every transcription). Now a read-only connection with 0.2 s timeout, falling back to `vocabulary.txt`. Test: `dev/test_vocab_integration.py`.
+- **Fix:** multi-word vocabulary rules (names like «لوما تك => لومي تك») were ignored; now applied as phrases, longest first, whole words only. 2-to-2 name corrections are now learned (3-to-1 still ignored). Dictionary page refresh no longer leaves old rows painted.
+- **Fix:** meeting import cut audio into ~2 s pieces, losing context. Imports now use 12-28 s windows (dictation unchanged). On a real 6.4-min recording: text similarity to a reference rose from 0.73 to ~0.88-0.92, import 11.5 s.
+- **Fix:** minutes marked lines with numbers as unclear and copied lines verbatim; now only repetition/latin/unclear flags, and summary items must be short paraphrases. Real trial (E4B, same recording): 33.6 s, 6 summary items, 5 actions, 1 open question, 2 rejected, no invented fact kept.
+- **Tests:** 33 of 33 tests pass (Mac clipboard, real-model and two port tests excluded; those passed in an earlier run); installed app checked untouched (signature and Info.plist hash) before and after each run.
+- **Not done:** live capture is a standalone prototype, not wired, never tried on a real call; EmbeddingGemma search not built (FTS is enough so far); GGUF output lacks hamza/punctuation compared with the old PyTorch engine.
+- **Note:** PRs #18-#22 (opened by the side sessions before the "no push" rule) were closed on the owner's request; the work returns as one squashed, reviewed branch. Their remote branches are kept until then.
+- **Before any push:** squash this branch into one commit; earlier local commits had test strings taken from a real recording (replaced since).
+- **Deleted:** nothing in the repo; test data only in the session scratch folder.
+
+## 2026-12-05 - LLM + minutes layer with a deterministic fact checker (branch `claude/llm-minutes-497dc4`)
+**Area:** new `saghi/llm.py`, `saghi/minutes.py`, `dev/test_minutes.py`, `dev/try_minutes.py`. Pure layer: no UI, no model bundling, not wired into the app yet.
+
+- **llm.py:** `OllamaBackend` (local Ollama API, JSON schema in `format`, temperature 0, `think=false`), `LlamaServerBackend` stub; both refuse any host except `http://127.0.0.1`, and bypass system proxies. `detect()` lists local models and picks the default (E4B-class; the 26B class only on 32 GB+). `unload()` frees the model (keep_alive 0).
+- **Finding:** with thinking on, Ollama did not enforce `format` on the Gemma 4 builds tried (free text or empty answer). Sending `think=false` fixes it on all three local models.
+- **minutes.py:** `build_minutes(segments, llm, attendees, vocabulary)` and `ask(question, segments, llm)`. The model must cite segment ids; a checker with no model rejects items whose ids do not exist, or whose numbers (digits, Arabic-Indic digits, number words, "3 آلاف"), date words, names (attendees, vocabulary, Latin words) are not in the cited segments, or whose topic overlap is low. Owner/due kept only if in the evidence; decisions without a decisive phrase become «نُوقش ولم يُحسم». Rejected items go to `rejected`, never shown as facts. Long meetings are chunked at ~25 min and merged by dedupe (evidence unioned).
+- **Tests:** `dev/test_minutes.py` (37 cases, fake backend, synthetic meeting). Rest of the suite unchanged; `test_gui_apiserver.py` fails on main too on a Mac with a warm engine (unrelated).
+- **Trial** (local E4B on the owner's Mac, a real 16-segment meeting, nothing saved): ~70-90 s; kept 22 / rejected 2 in the last run; no invented fact survived. The model often calls plain statements "decisions" and "actions"; the checker softens decisions, but action quality needs better prompting or the 26B model.
+- **Next:** wire into the meetings page; consider a second pass to drop non-actions; try 26B on the same transcript.
+- **Deleted:** nothing; no stray files.
+## 2026-12-05 - Live capture helper prototype (mic + computer's sound, branch `claude/live-capture-proto-f626cc`)
+**Area:** `saghi-mac/native/saghi-capture/` (new), `docs/LIVE_CAPTURE.md` (new). Not wired into the app or the build workflow.
+
+- **What:** standalone Swift helper `saghi-capture` (swiftc, no Xcode project): `record --dir DIR` writes `me.wav` (mic, AVAudioEngine, no voice processing) and `them.wav` (Core Audio process tap, macOS 14.4+), 16 kHz mono 16-bit, one clock, silence for gaps, header fsynced every 5 s; JSON lines on stdout (levels, warnings); `devices` lists inputs.
+- **Result on the owner's Mac:** 20 s run with a looping system sound: `them.wav` has the sound, both files 20.217 s; `kill -9` keeps the audio; `mic_check.py` works during recording (no exclusive mic grab). No permission prompt appeared.
+- **Not tried:** a real Zoom/Meet/Teams call, denied permission behaviour, headset switching. Without headphones the mic also hears the speakers.
+- **Next:** wire start/stop from the Meetings page, transcribe both tracks, label me/them, bundle the helper and add usage strings to the app's Info.plist (see `docs/LIVE_CAPTURE.md`).
+- **Deleted:** nothing; test recordings were in the session scratch folder only.
+## 2026-12-05 - Meetings foundation: store, import, page (branch `claude/meetings-core-d1ad31`)
+**Area:** new `saghi/meetings/` (store, importer, export), new `saghi/ui/meetings_page.py`, `saghi/ui/{mainwindow,sidebar,strings,app}.py`, three `dev/test_meetings_*.py`.
+
+- **What:** a "الاجتماعات" page in the sidebar. Import a recording (button or drag and drop), keep an inbox, open a meeting, click a line to correct it (saved as `edited_text`, search index updated), search across all meetings and jump to the line, export Markdown or RTL HTML, delete. Tables `meetings / segments / segments_fts / meeting_notes` are created lazily in `saghi.db`; `history` is untouched.
+- **Import:** `afconvert` to 16 kHz mono WAV (soundfile fallback for wav/flac), then the normal `FileJob` path with timestamps, current vocabulary applied. Runs on a QThread; lines wait while a dictation is in progress (engine proxy), and the page refuses to start while one is running. Flags: `repetition` (n-gram loop), `latin`, `number`.
+- **Search:** FTS5 trigram over `norm_text` (same normalization as `vocabulary.normalize`, leading ال dropped from longer query words); queries under 3 characters use LIKE.
+- **Corrections** call `saghi.vocab_store.learn` only if that module exists (guarded).
+- **Tests:** test_meetings_store 24, test_meetings_importer 20 (fake engine, ALAC m4a via afconvert on macOS), test_meetings_page 10; test_gui_smoke updated for the new sidebar entry (121 pass). `test_gui_apiserver` fails on clean origin/main too (engine not "cold"), not caused by this change.
+- **Not tested:** a real model transcription of a real meeting; real Voice Memos file; very long files; the page visually (no screenshot review).
+- **Known gap:** the transcribe.cpp "repetition retry" is not exposed by the engine, so the `repetition` flag comes only from the n-gram check.
+- **Wiring note:** one line added to `ui/app.py` so the page can ask the dictation controller whether it is busy.
+- **Next:** merge, then try an import of a short real recording on the owner's Mac.
+## 2026-12-05 - Learning dictionary (suggest, then approve) (branch `claude/vocab-learn-abeda3`)
+**Area:** `saghi/vocab_store.py` (new), `saghi/vocabulary.py`, `saghi/gguf_engine.py`, `saghi/ui/vocabulary_page.py` (new), `dev/test_vocab_store.py` (new).
+
+- **What:** `learn(before, after)` aligns a correction word by word and records 1-1, 1-2 and 2-1 replacements as suggestions in `vocab_rules` / `vocab_examples` (schema from the shared meetings contract). Punctuation, diacritic, alef/ta-marbuta, و/ال and spacing-only edits are ignored. Nothing is ever auto-approved.
+- **Apply:** `approved_vocabulary()` merges approved rules with `vocabulary.txt` (file wins, file never written). `Vocabulary.load_merged()` is the safe entry point: any DB error falls back to `load()`. The GGUF engine (dictation and file jobs) now uses it, and re-reads at each transcription so an approval applies at once. With no approved rules the result equals the old behaviour.
+- **Safety:** rules whose heard word is in a built-in list of ~300 common Arabic words carry `common=True`; the page shows a warning. `similar_clusters()` groups near spellings (edit distance 2, same first letter) for a "same word?" hint.
+- **Page:** `VocabularyPage` (suggestions by hits with example, approve/archive/delete, approved list, add word) and `offer_learn(parent, before, after)`. NOT wired into the main window: the parent wires it after merge.
+- **Tests:** `dev/test_vocab_store.py` (alignment, no-ops, approve then apply, file wins, DB-error fallback, page smoke). Full suite passes except `test_gui_apiserver.py` ("engine state is cold"), which fails identically on the base commit (pre-existing, not looked into) and the Mac-only tests not run here.
+- **Next:** parent wires the page into the sidebar and calls `offer_learn` where a user edits a transcript; multi-word rules are stored but not applied (matcher is single-word).
+- **Deleted:** nothing.
+## 2026-12-05 - Token on the local API (branch `claude/api-token-3e83ab`)
+**Area:** `saghi/api.py`, new `saghi/api_token.py`, `saghi/cli.py` (`token`), `PRIVACY.md`, README, `docs/BUILDING.md`, `dev/test_api_token.py`.
+
+- **Why:** the API on 127.0.0.1:17865 had no authentication; any local process or a web page (DNS rebinding / CSRF) could read history or run transcriptions.
+- **Change:** every route except `GET /api/health` needs `Authorization: Bearer <token>` (constant-time compare, 401). Token = 32 random bytes, urlsafe base64, created on first use in `<data dir>/api_token` (0600, not the Keychain, so no prompts). Foreign `Host` or any `Origin` header gets 403 (health too). Health now returns only `{"status": "ok"}`. `python -m saghi.cli token [--rotate]`; rotation applies without a restart.
+- **Callers:** no in-repo caller needed the token (CI only calls health). `test_gui_apiserver.py` updated for the minimal health body and now also checks 401/200 over the real port. The owner's private meeting-notes script was updated outside the repo.
+- **Deleted:** the engine `loading`/`cold`/`ready` state in health and the `_loading` flag behind it (nothing used it).
+- **Tests:** new `dev/test_api_token.py` (28 checks); full suite passes except `test_gui_apiserver`, `test_gui_filejob`, `test_single_instance`, `test_e2e_dictation`, `test_dictation_flow`, `test_paste_unit`, not run here because the owner's Saghi was running on the port (and model/clipboard needs).
+- **Next:** merge, then in the next release old clients without the token get 401.
 
 ## 2026-11-29 - Permissions lost after every install; sign with a stable identity (owner's Mac, branch `fix/stable-signing-identity`)
 **Area:** `saghi/bundle_sign.py`, `dev/test_bundle_sign.py`, `docs/BUILDING.md`.

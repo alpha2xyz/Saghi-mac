@@ -102,6 +102,9 @@ REQUIRED = {
     "mic", "mic.fill", "mic.slash", "waveform", "hourglass", "exclamationmark.triangle",
     "exclamationmark.triangle.fill", "clock", "gearshape", "square.and.arrow.down",
     "doc.text", "arrow.down.circle", "checkmark",
+    # window chrome and page actions (docs/UI_DESIGN.md)
+    "house", "sidebar.right", "sidebar.left", "square.and.arrow.up", "trash", "chevron.right",
+    "chevron.left", "xmark", "arrow.clockwise", "person.2", "character.book.closed",
 }  # fmt: skip
 
 # ---- 1. drawn fallbacks -------------------------------------------------------------
@@ -117,7 +120,7 @@ sys.platform = "linux"
 sf_symbols._reset_caches()
 check(not sf_symbols.native_available(), "native_available() is False without macOS/pyobjc")
 check(isinstance(sf_symbols.SYMBOLS, frozenset), "SYMBOLS is a frozenset")
-check(sf_symbols.SYMBOLS == REQUIRED, "SYMBOLS is exactly the 13 required names")
+check(sf_symbols.SYMBOLS == REQUIRED, "SYMBOLS is exactly the required names")
 
 RED = QColor("#E0301E")
 for name in sorted(sf_symbols.SYMBOLS):

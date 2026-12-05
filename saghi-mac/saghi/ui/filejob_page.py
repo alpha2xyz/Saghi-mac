@@ -214,7 +214,7 @@ class FileJobPage(QWidget):
         scroll.setWidget(body)
 
         layout = QVBoxLayout(body)
-        layout.setContentsMargins(28, 0, 28, 24)
+        layout.setContentsMargins(24, 8, 24, 20)
         layout.setSpacing(16)
 
         # ---- drop zone + pick button ------------------------------------------

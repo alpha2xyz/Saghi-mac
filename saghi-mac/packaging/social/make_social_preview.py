@@ -1,7 +1,7 @@
 """Draws the GitHub social preview (1280x640) into packaging/social/social-preview.png.
 
 Run from saghi-mac/ with the app's Python:  python3 packaging/social/make_social_preview.py
-Uses the notch screenshot in dev/screenshots/ and the app icon.
+Uses the app icon.
 """
 import sys
 from pathlib import Path

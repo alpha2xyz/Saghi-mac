@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>app.saghi.capture</string>
+  <key>CFBundleName</key><string>saghi-capture</string>
+  <key>CFBundleExecutable</key><string>saghi-capture</string>
+  <key>CFBundleVersion</key><string>0.1</string>
+  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>LSMinimumSystemVersion</key><string>14.4</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Saghi records your microphone as the "me" track of a meeting you chose to record.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Saghi records the computer's sound as the "them" track of a meeting you chose to record.</string>
+</dict>
+</plist>

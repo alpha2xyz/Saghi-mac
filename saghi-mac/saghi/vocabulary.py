@@ -50,10 +50,12 @@ def default_path() -> Path:
 @dataclass
 class Vocabulary:
     rules: dict = field(default_factory=dict)  # normalized spoken form -> replacement
+    # multi-word spoken forms: normalized words joined by one space -> replacement
+    phrases: dict = field(default_factory=dict)
 
     @classmethod
     def parse(cls, text: str) -> "Vocabulary":
-        rules = {}
+        rules, phrases = {}, {}
         for line in text.splitlines():
             line = line.strip()
             if not line or line.startswith("#"):
@@ -63,8 +65,12 @@ class Vocabulary:
             else:
                 wrong = right = line
             if wrong and right:
-                rules[normalize(wrong)] = right
-        return cls(rules)
+                words = wrong.split()
+                if len(words) > 1:
+                    phrases[" ".join(normalize(w) for w in words)] = right
+                else:
+                    rules[normalize(wrong)] = right
+        return cls(rules, phrases)
 
     @classmethod
     def load(cls, path: Optional[Union[str, Path]] = None) -> "Vocabulary":
@@ -73,6 +79,20 @@ class Vocabulary:
             return cls.parse(p.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
             return cls()
+
+    @classmethod
+    def load_merged(cls, path: Optional[Union[str, Path]] = None) -> "Vocabulary":
+        """File rules plus the user's approved learned rules (vocab_store).
+
+        Never raises: on any database problem it returns exactly `load(path)`,
+        so dictation cannot fail because of the learning dictionary.
+        """
+        try:
+            from . import vocab_store
+
+            return vocab_store.approved_vocabulary(path)
+        except Exception:
+            return cls.load(path)
 
     def _fix(self, m: re.Match) -> str:
         word = m.group(0)
@@ -85,7 +105,29 @@ class Vocabulary:
                 return word[: len(pre)] + (rep[2:] if pre.endswith("ال") and rep.startswith("ال") else rep)
         return word
 
+    def _apply_phrases(self, text: str) -> str:
+        """Replace whole-word runs that spell a multi-word rule (longest first)."""
+        for key in sorted(self.phrases, key=lambda k: -len(k.split())):
+            want = key.split()
+            toks = list(_WORD.finditer(text))
+            out, last, i = [], 0, 0
+            while i + len(want) <= len(toks):
+                if all(normalize(toks[i + k].group(0)) == want[k] for k in range(len(want))):
+                    out.append(text[last:toks[i].start()])
+                    out.append(self.phrases[key])
+                    last = toks[i + len(want) - 1].end()
+                    i += len(want)
+                else:
+                    i += 1
+            out.append(text[last:])
+            text = "".join(out)
+        return text
+
     def apply(self, text: str) -> str:
-        if not self.rules or not text:
+        if not text or not (self.rules or self.phrases):
+            return text
+        if self.phrases:
+            text = self._apply_phrases(text)
+        if not self.rules:
             return text
         return _WORD.sub(self._fix, text)
