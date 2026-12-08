@@ -2,6 +2,11 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-09 - Hex comparison (branch `docs/hex-comparison-2`, docs only)
+**Area:** `docs/HEX_COMPARISON.md` only.
+
+- Read-only research on Hex (anomalyco/hex) against Saghi. Result and top 3 in the doc: re-paste hotkey, silence-hallucination filter, per-app cleanup rules. No code changed, nothing installed, nothing deleted.
+
 ## 2026-12-05 - Plan: learn from fixes after paste (branch `plan/paste-learning`, local only, nothing built)
 **Area:** `docs/PASTE_LEARNING.md` only.
 
