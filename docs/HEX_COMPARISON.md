@@ -1,5 +1,7 @@
 # Hex vs Saghi-mac: feature gap list (2026-12-09)
 
+Focus: the app's screens and behavior. The model is not compared: Saghi's Arabic model setup is the stronger one.
+
 Read-only research. Sources: github.com/anomalyco/hex (README, ROADMAP, docs, release v3.7.0, open/merged PRs and issues), anoma.ly/hex, and this repo (README, `saghi-mac/saghi/`, `docs/STATUS.md`). Hex was not installed or run.
 
 ## What Hex is
@@ -26,6 +28,24 @@ Free, open-source (MIT, about 10k stars) local dictation by Kit Langton, now mai
 | Onboarding | Clean first-run demo; model downloads on first run | One 4.8 GB installer, permission prompts | smaller first download |
 | Extras | Annotate (screen plus voice), screenshots, Omnissa Horizon typing | none | not relevant |
 
+## Screen-by-screen (what the owner asked for: the app itself, not the model)
+Hex's window is deliberately small: a sidebar with General, Output, History, Annotate and Labs (experiments, off by default), and a raised content panel. Saghi's window is already richer (Home with stats, Meetings, File transcription, History, Dictionary, Settings in four tabs, status dots). Ideas worth taking from Hex's screens:
+
+| Hex screen | What it does | Idea for Saghi | Effort / risk |
+|---|---|---|---|
+| Output: "Every dictation, runs top to bottom" | A numbered list of cleanup steps (replace words, lowercase, no final period, smart quotes), each tagged Built in or JS | Show Saghi's cleanup as a visible list of steps the owner can switch on/off, instead of one "level" dropdown | M / low |
+| Output: **Try box** | Type a sentence, see the cleaned result live beside it | A "try it" box on the Text settings page: instant feedback while choosing cleanup and dictionary words | S / none (UI only) |
+| Output: "In some apps" | Per-app step lists (e.g. Slack gets fewer steps than a terminal) with the app icon | Per-app cleanup rules page | M / medium |
+| Output: "Dictate without processing" | One switch to paste exactly what the model heard | Same switch in Saghi, handy when cleanup damages a word | S / low |
+| History detail pane | Shows cleaned text, **raw transcript**, app, processing, model, latency (audio / inference / total ms) | Add raw-vs-cleaned and app name to Saghi's History; latency helps spot slowdowns | S / low |
+| History header | "Kept 7 days" menu in the header | Move the retention choice from Settings into History's header | S / none |
+| General/HUD | Small floating HUD while dictating, several styles | Saghi already has the menu-bar waveform and a floating pill; nothing to take | none |
+| Edit with agent | A box to tell an AI agent "write lowercase in my messaging apps" and it edits the rules | Optional later: describe cleanup rules in Arabic and have the local model write them | L / medium |
+| Window | One accent button per screen, few visible actions, overflow menu for the rest | Good rule for Saghi's pages (cleaner Meetings toolbar) | S / none |
+| Sidebar footer | Version line and "Check for updates" always visible | Saghi hides this in Settings, App; a footer link is quicker | S / none |
+
+Where Saghi's screens are better: Home stats (time saved, words), Meetings with minutes, file transcription with progress, Dictionary with suggestions, Arabic RTL layout, status dots (local, ready).
+
 ## Where Saghi is better
 - Arabic first: Cohere Transcribe 2 is the default and only engine, tuned and tested for Arabic; Hex defaults to English models.
 - Arabic UI and RTL-aware window and README.
@@ -48,10 +68,10 @@ Free, open-source (MIT, about 10k stars) local dictation by Kit Langton, now mai
 | 8 | Signed, notarized builds | Medium: removes Gatekeeper steps for new users | M | Low for runtime; costs an Apple developer fee |
 | 9 | Custom scripts per output step | Low for a non-engineer | M | Medium: runs user code |
 
-## Recommended top 3
-1. Re-paste last dictation hotkey (S, low risk).
-2. Silence/hallucination filter, after a real quiet-clip test on the owner's Mac (S, low risk).
-3. Per-app cleanup rules (M, medium risk). Do the mixed-language fix (4) only if the owner actually mixes English into Arabic clips.
+## Recommended top 3 (screen and behavior together)
+1. **Try box plus "dictate without processing" switch** on the Text settings page (S, no risk to dictation, UI only). Best value for the least risk.
+2. **History detail with raw transcript, app name and latency** (S, low risk).
+3. **Re-paste last dictation hotkey** (S, low risk). Then per-app cleanup rules (M) and the silence filter (S, needs a real test first). Do the mixed-language fix only if the owner mixes English into Arabic clips.
 
 No app code was changed. Nothing here is built until the owner says yes.
 
