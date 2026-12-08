@@ -2,6 +2,14 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-08 - Cohere Transcribe 2.0 / Nano vs current model (branch `docs/transcribe2-eval`, docs only)
+**Area:** `docs/TRANSCRIBE2_EVAL.md` only. No app change, nothing installed.
+
+- Official repos and GGUFs exist (Apache 2.0). Needs transcribe.cpp 0.6.0+; the bundled CLI is too old.
+- 18 public reference clips, Q6_K: WER current 22.9%, Transcribe 2.0 20.4%, Nano 25.5% (differences are a few words, noise). Speed and RAM about equal for current and 2.0; Nano 2x faster, 0.42 GB.
+- Recommendation: stay; Transcribe 2.0 is a candidate pending the owner's side-by-side on his own clips.
+- Deleted: scratch folder `~/.saghi-bench-v2` (clone, models, outputs) after the run.
+
 ## 2026-12-05 - Plan: learn from fixes after paste (branch `plan/paste-learning`, local only, nothing built)
 **Area:** `docs/PASTE_LEARNING.md` only.
 
