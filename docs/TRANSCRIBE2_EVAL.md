@@ -41,9 +41,12 @@ Same 18 public clips as `GGUF_RESULTS.md` (SADA Saudi 180 words, Common Voice MS
 
 What the raw outputs show (reviewer's reading, not a measured WER):
 - Transcribe 2.0 adds punctuation and hamza forms, and fixes several words the current model got wrong (for example a pest-control phrase and "six offers"). It still misreads a few things (a number read as "1-1").
-- On the 60 s Voice Memos clip the current model's output stops about two thirds in; Transcribe 2.0 and Nano transcribe the whole clip. Needs a recheck through Saghi's own chunking before trusting.
-- Transcribe 2.0 and Nano write fillers as plain text ("اه", "ااا") instead of the `<hesitation>` tag the current model uses, so Saghi's cleanup would need a rule for them before a switch.
+- On the 60 s Voice Memos clip the raw CLI output of the current model stops about two thirds in. Through Saghi's own engine (chunking) all three models transcribe the whole clip (102 / 102 / 101 words), so that was a raw-CLI artifact, not a model difference.
+- Transcribe 2.0 and Nano write fillers as plain text ("اه", "ااا") instead of the `<hesitation>` tag the current model uses, but Saghi's existing `light` cleanup already removes them: 0 filler tokens left for all three models over the 11 clips.
 - Nano is faster but makes more word errors than Transcribe 2.0.
 
+### Through Saghi's engine (`GgufEngine`, cleanup light, new CLI), 11 clips, 490 s
+Inference time: current 15.1 s, Transcribe 2.0 12.9 s, Nano 5.7 s. A 3 minute Voice Memos clip: 295 / 306 / 304 words, no truncation or repeat loops seen. Transcribe 2.0 needs no cleanup change.
+
 ## Recommendation
-Stay on the current model for now. Transcribe 2.0 Q6_K is a promising candidate (same size and speed, slightly better here) but the evidence is within noise, and switching needs a new bundled CLI plus a release. Next step if the owner wants it: he judges 5-10 of his own clips side by side (current vs Transcribe 2.0), then decide.
+Transcribe 2.0 Q6_K is worth switching to: same size and speed as today, fewer word errors on the owner's own clips and on the public set, punctuation included, and no cleanup change needed. Requirements before a release: bundle `transcribe-cli` from transcribe.cpp 0.6.0 or newer, ship the 2.0 GGUF (Q6_K 1.84 GB, Q8_0 2.35 GB), re-run `dev/test_gguf_engine.py`. Nano is not recommended (more errors). Needs the owner's yes; nothing in the app changed.
