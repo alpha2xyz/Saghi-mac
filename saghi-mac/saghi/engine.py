@@ -1,7 +1,7 @@
 """
 Saghi ASR engine.
 
-Loads the CohereLabs/cohere-transcribe-arabic-07-2026 checkpoint (bundled
+Loads the CohereLabs/cohere-transcribe-2.0 checkpoint (bundled
 locally, path given by SAGHI_MODEL_DIR / --model-dir) and exposes a single, stack-agnostic
 `SaghiEngine.transcribe()` entry point.
 

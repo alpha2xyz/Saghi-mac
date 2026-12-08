@@ -22,16 +22,16 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ inputs.version }}
-      # transcribe.cpp (MIT), the commit the GGUF engine was measured with (docs/GGUF_RESULTS.md)
-      TRANSCRIBE_CPP_SHA: adfc50210a3f026a655a3e19937d90ef2bf0728c
-      # Two GGUF quants of cohere-transcribe-arabic-07-2026 (Apache 2.0), same pinned revision, sha256 each:
+      # transcribe.cpp (MIT) 0.6.0 or newer (needed for Cohere Transcribe 2.0); measured in docs/TRANSCRIBE2_EVAL.md
+      TRANSCRIBE_CPP_SHA: fcdf11ce393741db1bf7a84c9d3b6d74c6684866
+      # Two GGUF quants of cohere-transcribe-2.0 (Apache 2.0), same pinned revision, sha256 each:
       # Q6_K = "Fast" (default), Q8_0 = "Full"
-      GGUF_REPO: handy-computer/cohere-transcribe-arabic-07-2026-gguf
-      GGUF_REV: 715cbe09ca9b60fc1e497db1e4478fa9fcf4ac21
-      GGUF_FILE: cohere-transcribe-arabic-07-2026-Q6_K.gguf
-      GGUF_SHA256: f0fc615d27da3236166cd68cf9968c3be7d257b953bbba3b2e10e5d9f3fd1ff4
-      GGUF_FULL_FILE: cohere-transcribe-arabic-07-2026-Q8_0.gguf
-      GGUF_FULL_SHA256: 910de5c9c57f9fd8a280e1701f9cd96f63768878c1ca9e4ecf23638a5e0fef16
+      GGUF_REPO: handy-computer/cohere-transcribe-2.0-gguf
+      GGUF_REV: c5ee570b152bafdede71a08da15a10526d889209
+      GGUF_FILE: cohere-transcribe-2.0-Q6_K.gguf
+      GGUF_SHA256: 917dce43b6fa76512bb33d1beb80b67e626e578b0fb7791639bf3de2ffb08f09
+      GGUF_FULL_FILE: cohere-transcribe-2.0-Q8_0.gguf
+      GGUF_FULL_SHA256: 5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca
     steps:
       - name: Check version input
         run: |
@@ -92,9 +92,18 @@ jobs:
           curl -fL --retry 5 --retry-delay 5 -o "$D/$GGUF_FULL_FILE" \
             "https://huggingface.co/$GGUF_REPO/resolve/$GGUF_REV/$GGUF_FULL_FILE"
           echo "$GGUF_FULL_SHA256  $D/$GGUF_FULL_FILE" | shasum -a 256 -c -
-          # License texts of the GGUF repository (not present at the pinned revision's listing, so from main).
-          curl -fL --retry 3 -o "$D/LICENSE" "https://huggingface.co/$GGUF_REPO/resolve/main/LICENSE"
-          curl -fL --retry 3 -o "$D/NOTICE" "https://huggingface.co/$GGUF_REPO/resolve/main/NOTICE"
+          # The 2.0 GGUF repository ships no LICENSE/NOTICE files: use the Apache-2.0 text from the earlier
+          # handy-computer GGUF repository and write the NOTICE here (same wording as the earlier model's).
+          curl -fL --retry 3 -o "$D/LICENSE" "https://huggingface.co/handy-computer/cohere-transcribe-arabic-07-2026-gguf/resolve/main/LICENSE"
+          head -n 2 "$D/LICENSE" | grep -q "Apache License"
+          cat > "$D/NOTICE" <<'EON'
+          Modifications: handy-computer converted
+          https://huggingface.co/CohereLabs/cohere-transcribe-2.0 to GGUF for transcribe.cpp
+          (https://github.com/handy-computer/transcribe.cpp). Conversion repackages the
+          weights, renaming and re-laying-out tensors; the quantized files (Q8_0, Q6_K)
+          also store them at reduced numeric precision. The weights were not retrained
+          or fine-tuned.
+          EON
           head -n 3 "$D/LICENSE"
           ls -la "$D"
           df -h /

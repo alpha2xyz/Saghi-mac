@@ -2,6 +2,14 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-08 - Switch to Cohere Transcribe 2.0 (branch `feat/transcribe-2`, NOT installed, NOT released)
+**Area:** `.github/workflows/build-app.yml`, `saghi-mac/packaging/build_bundle.py`, `docs/BUILDING.md`, `THIRD_PARTY_NOTICES.md`, README texts, `saghi/engine.py` docstring. No runtime code changed (the engine and model picker match files by the `Q6_K.gguf` / `Q8_0.gguf` suffix).
+
+- Bundle now builds transcribe.cpp at `fcdf11c` (0.6.0 or newer, needed for Transcribe 2.0) and ships `cohere-transcribe-2.0-Q6_K.gguf` ("Fast", default) and `-Q8_0.gguf` ("Full"), sha256 and sizes pinned. The 2.0 GGUF repo has no LICENSE/NOTICE: the workflow takes the Apache-2.0 text from the earlier handy-computer repo and writes the NOTICE.
+- The version stamp `REQUIREMENTS_SHA256` now also mixes in the model hashes, so installed apps get a **full** update (a light update only swaps `saghi/` and would never deliver the new model or CLI). Without this the release would have been a silent no-op for existing installs.
+- Tests with the installed app's Python: gguf_engine, models_page, update_bundle_scope, new_options, bundle_sign, cleanup, update_restart, segmentation all pass. Evidence for the switch: `docs/TRANSCRIBE2_EVAL.md` (PR 26).
+- Not done: the release. The first full update downloads about 4.2 GB.
+
 ## 2026-12-05 - Plan: learn from fixes after paste (branch `plan/paste-learning`, local only, nothing built)
 **Area:** `docs/PASTE_LEARNING.md` only.
 

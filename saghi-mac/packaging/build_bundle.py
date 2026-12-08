@@ -60,16 +60,16 @@ PROJECT_ROOT = PACKAGING_DIR.parent  # saghi-mac/
 SAGHI_SRC_DIR = PROJECT_ROOT / "saghi"
 REQUIREMENTS_ARM64 = PROJECT_ROOT / "dev" / "requirements-arm64.txt"
 
-# The speech models: two GGUF quants of cohere-transcribe-arabic-07-2026
-# (handy-computer/cohere-transcribe-arabic-07-2026-gguf, Apache 2.0):
+# The speech models: two GGUF quants of cohere-transcribe-2.0
+# (handy-computer/cohere-transcribe-2.0-gguf, Apache 2.0):
 # Q6_K = "Fast" (default), Q8_0 = "Full".
-GGUF_FILE = "cohere-transcribe-arabic-07-2026-Q6_K.gguf"
-GGUF_SHA256 = "f0fc615d27da3236166cd68cf9968c3be7d257b953bbba3b2e10e5d9f3fd1ff4"
-GGUF_SIZE = 1972524448
+GGUF_FILE = "cohere-transcribe-2.0-Q6_K.gguf"
+GGUF_SHA256 = "917dce43b6fa76512bb33d1beb80b67e626e578b0fb7791639bf3de2ffb08f09"
+GGUF_SIZE = 1838045568
 GGUF_SRC = Path(os.environ["SAGHI_GGUF_SRC"]) if os.environ.get("SAGHI_GGUF_SRC") else None
-GGUF_FULL_FILE = "cohere-transcribe-arabic-07-2026-Q8_0.gguf"
-GGUF_FULL_SHA256 = "910de5c9c57f9fd8a280e1701f9cd96f63768878c1ca9e4ecf23638a5e0fef16"
-GGUF_FULL_SIZE = 2410655136
+GGUF_FULL_FILE = "cohere-transcribe-2.0-Q8_0.gguf"
+GGUF_FULL_SHA256 = "5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca"
+GGUF_FULL_SIZE = 2352361856
 GGUF_FULL_SRC = Path(os.environ["SAGHI_GGUF_FULL_SRC"]) if os.environ.get("SAGHI_GGUF_FULL_SRC") else None
 TRANSCRIBE_CLI_SRC = Path(os.environ["SAGHI_TRANSCRIBE_CLI"]) if os.environ.get("SAGHI_TRANSCRIBE_CLI") else None
 NOTICES_DIR = Path(os.environ["SAGHI_GGUF_NOTICES_DIR"]) if os.environ.get("SAGHI_GGUF_NOTICES_DIR") else None
@@ -316,8 +316,13 @@ def copy_saghi_source() -> None:
 
     # Version stamp read by saghi/__init__.py -- the in-app updater
     # (saghi/updater.py) compares REQUIREMENTS_SHA256 across releases to
-    # decide whether swapping saghi/ alone is a complete update.
-    req_sha = sha256_of(REQUIREMENTS_ARM64)
+    # decide whether swapping saghi/ alone is a complete update
+    # (libraries and model files unchanged).
+    # The stamp also covers the speech models: a release that swaps the model files must reach installed
+    # apps as a full update (a light update only replaces saghi/), so the model hashes are mixed in.
+    req_sha = hashlib.sha256(
+        (sha256_of(REQUIREMENTS_ARM64) + GGUF_SHA256 + GGUF_FULL_SHA256).encode()
+    ).hexdigest()
     (dest / "_version.py").write_text(
         "# Written by packaging/build_bundle.py -- do not edit.\n"
         f'__version__ = "{VERSION}"\n'
@@ -445,7 +450,7 @@ def write_manifest(gguf_hashes: dict[str, str], cli_hash: str) -> None:
             {
                 "variant": variant,
                 "file": f"model-gguf/{fname}",
-                "source": "handy-computer/cohere-transcribe-arabic-07-2026-gguf (Apache 2.0)",
+                "source": "handy-computer/cohere-transcribe-2.0-gguf (Apache 2.0)",
                 "sha256": gguf_hashes[fname],
             }
             for variant, fname in (("fast", GGUF_FILE), ("full", GGUF_FULL_FILE))
