@@ -6,24 +6,24 @@
 #
 #   dev/mac_session.sh start    clone the branch into ~/.saghi-work and check the setup
 #   dev/mac_session.sh mic      3-second microphone check (dev/mic_check.py)
-#   dev/mac_session.sh model    transcribe an Arabic sample with the real model
+#   dev/mac_session.sh model WAV  transcribe an Arabic WAV with the real model
 #   dev/mac_session.sh app      run the app from the clone (Ctrl+C to quit) -- logs to the work folder
-#   dev/mac_session.sh tests    run every dev/test_*.py
+#   dev/mac_session.sh tests [WAV]  run every dev/test_*.py (WAV or SAGHI_TEST_WAV for audio tests)
 #   dev/mac_session.sh report   copy logs/results into docs/reports/<date>/, commit and push
 #   dev/mac_session.sh clean    delete ~/.saghi-work (only if everything is pushed)
 #
-# Env: SAGHI_BRANCH (default claude/friendly-planck-ygkqn4), SAGHI_WORK (default ~/.saghi-work).
+# Env: SAGHI_BRANCH (default main), SAGHI_WORK (default ~/.saghi-work).
 
 set -euo pipefail
 
 REPO_URL="https://github.com/alpha2xyz/Saghi-mac.git"
-BRANCH="${SAGHI_BRANCH:-claude/friendly-planck-ygkqn4}"
+BRANCH="${SAGHI_BRANCH:-main}"
 WORK="${SAGHI_WORK:-$HOME/.saghi-work}"
 CLONE="$WORK/Saghi-mac"
 OUT="$WORK/out"                       # logs and results waiting for `report`
 APP_RES="$HOME/Applications/Saghi.app/Contents/Resources"
 PY="$APP_RES/venv/bin/python3.12"
-MODEL="$APP_RES/model"
+MODEL="$APP_RES/model-gguf"            # the app finds its GGUF model here itself
 
 say() { printf '%s\n' "$*"; }
 die() { say "خطأ: $*" >&2; exit 1; }
@@ -32,7 +32,7 @@ need_clone() { [ -d "$CLONE/.git" ] || die "ما فيه نسخة عمل. شغّ�
 
 run_py() {
   # The clone's code, the installed app's Python and model, data/logs in the work folder.
-  ( cd "$CLONE/saghi-mac" && PYTHONPATH=. SAGHI_MODEL_DIR="$MODEL" SAGHI_DATA_DIR="$OUT/data" "$PY" "$@" )
+  ( cd "$CLONE/saghi-mac" && PYTHONPATH=. SAGHI_DATA_DIR="$OUT/data" "$PY" "$@" )
 }
 
 cmd="${1:-}"
@@ -40,7 +40,7 @@ case "$cmd" in
   start)
     [ "$(uname -s)" = "Darwin" ] || die "هذا السكربت للماك فقط"
     [ -x "$PY" ] || die "التطبيق مو مثبّت ($PY). ثبّته من صفحة الإصدارات أول."
-    [ -f "$MODEL/config.json" ] || die "النموذج مو موجود في $MODEL"
+    ls "$MODEL"/*.gguf >/dev/null 2>&1 || die "النموذج مو موجود في $MODEL"
     mkdir -p "$WORK" "$OUT/data"
     if [ -d "$CLONE/.git" ]; then
       git -C "$CLONE" fetch -q origin "$BRANCH"
@@ -59,7 +59,7 @@ case "$cmd" in
     ;;
   model)
     need_clone; mkdir -p "$OUT"
-    WAV="${2:-$MODEL/examples/sample1.wav}"
+    WAV="${2:-${SAGHI_TEST_WAV:-}}"
     [ -f "$WAV" ] || die "ما لقيت ملف صوت: $WAV"
     run_py -m saghi.cli transcribe "$WAV" 2>&1 | tee "$OUT/model_transcribe.txt"
     ;;
@@ -74,8 +74,8 @@ case "$cmd" in
     : > "$OUT/tests.txt"
     for t in "$CLONE"/saghi-mac/dev/test_*.py; do
       name="$(basename "$t")"
-      if ( cd "$CLONE/saghi-mac" && PYTHONPATH=. SAGHI_MODEL_DIR="$MODEL" SAGHI_DATA_DIR="$(mktemp -d "$WORK/tmp.XXXX")" \
-           SAGHI_TEST_WAV="$MODEL/examples/sample1.wav" "$PY" "dev/$name" ) > "$OUT/test_$name.log" 2>&1; then
+      if ( cd "$CLONE/saghi-mac" && PYTHONPATH=. SAGHI_DATA_DIR="$(mktemp -d "$WORK/tmp.XXXX")" \
+           SAGHI_TEST_WAV="${2:-${SAGHI_TEST_WAV:-}}" "$PY" "dev/$name" ) > "$OUT/test_$name.log" 2>&1; then
         say "PASS $name" | tee -a "$OUT/tests.txt"
       else
         say "FAIL $name  (التفاصيل: $OUT/test_$name.log)" | tee -a "$OUT/tests.txt"
