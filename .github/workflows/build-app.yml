@@ -144,6 +144,9 @@ jobs:
         run: |
           set -euo pipefail
           export SAGHI_NO_LAUNCH=1
+          # The checks below import saghi from inside the signed app: without this they add __pycache__ files
+          # and the final `codesign --verify` fails ("a sealed resource is missing or invalid").
+          export PYTHONDONTWRITEBYTECODE=1
           echo n | bash Saghi-Mac-Portable/install-saghi.command
           APP="$HOME/Applications/Saghi.app"
           test -d "$APP" || { echo "Saghi.app was not created" >&2; exit 1; }
