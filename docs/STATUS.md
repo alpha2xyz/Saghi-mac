@@ -5,7 +5,7 @@ Newest first. Every session adds an entry before it ends.
 ## 2026-12-09 - v0.4.0 released and installed; Mac test script fixed (branch `fix/mac-session-gguf`)
 - v0.4.0 (Transcribe 2.0) published and installed on the owner's Mac with the release installer. Mac tests: 42 of 43 pass; `test_gui_apiserver.py` fails only because the installed Saghi already holds the API port (401 from the real app), not a release bug. 60 s of Arabic audio transcribed in 6.4 s.
 - `dev/mac_session.sh` still looked for the old PyTorch `model/` folder: it now checks `model-gguf/*.gguf`, defaults to `main`, and takes the test WAV as an argument or `SAGHI_TEST_WAV` (the app bundle has no sample audio).
-- Next: rerun `test_gui_apiserver.py` with the installed Saghi quit. The owner deletes `~/.saghi-work` (a safety check blocked Claude from removing it).
+- Rerun with the installed Saghi quit: `test_gui_apiserver.py` passes (6 checks), so all 43 Mac tests pass on v0.4.0. `~/.saghi-work` deleted.
 
 ## 2026-12-08 - Switch to Cohere Transcribe 2.0 (branch `feat/transcribe-2`, NOT installed, NOT released)
 **Area:** `.github/workflows/build-app.yml`, `saghi-mac/packaging/build_bundle.py`, `docs/BUILDING.md`, `THIRD_PARTY_NOTICES.md`, README texts, `saghi/engine.py` docstring. No runtime code changed (the engine and model picker match files by the `Q6_K.gguf` / `Q8_0.gguf` suffix).
