@@ -7,7 +7,7 @@ Newest first. Every session adds an entry before it ends.
 
 - Official repos and GGUFs exist (Apache 2.0). Needs transcribe.cpp 0.6.0+; the bundled CLI is too old.
 - 18 public reference clips, Q6_K: WER current 22.9%, Transcribe 2.0 20.4%, Nano 25.5% (differences are a few words, noise). Speed and RAM about equal for current and 2.0; Nano 2x faster, 0.42 GB.
-- Second test on the owner's own 11 clips (WhatsApp + Voice Memos) through the real engine: Transcribe 2.0 clearly better by reading, cleanup already handles its fillers, no truncation. Recommendation: switch to Transcribe 2.0 Q6_K (needs newer bundled CLI + release, owner's yes).
+- Second test on the owner's own 11 clips (WhatsApp + Voice Memos) through the real engine: Transcribe 2.0 clearly better by reading, cleanup already handles its fillers, no truncation. Recommendation: switch to Transcribe 2.0 Q6_K (needs newer bundled CLI + release, owner's yes). Q8_0 of Transcribe 2.0 tested too: no gain over Q6_K (5 words of 880 differ), so Q6_K stays the default.
 - Deleted: scratch folder `~/.saghi-bench-v2` (clone, models, outputs) after the owner said done.
 
 ## 2026-12-05 - Plan: learn from fixes after paste (branch `plan/paste-learning`, local only, nothing built)

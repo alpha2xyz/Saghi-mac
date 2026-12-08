@@ -48,5 +48,8 @@ What the raw outputs show (reviewer's reading, not a measured WER):
 ### Through Saghi's engine (`GgufEngine`, cleanup light, new CLI), 11 clips, 490 s
 Inference time: current 15.1 s, Transcribe 2.0 12.9 s, Nano 5.7 s. A 3 minute Voice Memos clip: 295 / 306 / 304 words, no truncation or repeat loops seen. Transcribe 2.0 needs no cleanup change.
 
+## Q8_0 vs Q6_K for Transcribe 2.0
+Public set: SADA 31.1% (Q8_0) vs 28.9% (Q6_K), MSA 2.1% both, synthetic 6.3% both: the 4-word SADA gap is noise, Q8_0 is not better. Speed and RAM equal (about 6 s for 142.6 s, 0.28 GB). Owner's 11 clips (490 s): Q8_0 and Q6_K text differ by 5 words of 880, 8 of 11 clips identical. Q8_0 costs +0.5 GB for no measurable gain: keep Q6_K as the default.
+
 ## Recommendation
 Transcribe 2.0 Q6_K is worth switching to: same size and speed as today, fewer word errors on the owner's own clips and on the public set, punctuation included, and no cleanup change needed. Requirements before a release: bundle `transcribe-cli` from transcribe.cpp 0.6.0 or newer, ship the 2.0 GGUF (Q6_K 1.84 GB, Q8_0 2.35 GB), re-run `dev/test_gguf_engine.py`. Nano is not recommended (more errors). Needs the owner's yes; nothing in the app changed.
