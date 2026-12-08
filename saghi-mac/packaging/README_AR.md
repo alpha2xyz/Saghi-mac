@@ -120,6 +120,6 @@
 ## حقوق ونسبة
 
 صاغي هو تطبيق Windows الأصلي من أسلس AI بالتعاون مع جندي: https://asls-ai.auraspectrum.sa/saghi/
-النموذج من Cohere Labs (رخصة Apache 2.0): https://huggingface.co/CohereLabs/cohere-transcribe-arabic-07-2026
+النموذج من Cohere Labs (رخصة Apache 2.0): https://huggingface.co/CohereLabs/cohere-transcribe-2.0
 
 Saghi-mac نسخة Mac مستقلة ومجانية من المجتمع. ليست التطبيق الرسمي، وليست مرتبطة بأسلس AI أو معتمدة منها.

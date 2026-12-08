@@ -26,8 +26,8 @@ saghi-mac/packaging/    build_bundle.py, install-saghi.command, Install-Saghi-ma
 
 | Variable | Meaning |
 |---|---|
-| `SAGHI_GGUF_SRC` | The `cohere-transcribe-arabic-07-2026-Q6_K.gguf` file (Fast). |
-| `SAGHI_GGUF_FULL_SRC` | The `cohere-transcribe-arabic-07-2026-Q8_0.gguf` file (Full). |
+| `SAGHI_GGUF_SRC` | The `cohere-transcribe-2.0-Q6_K.gguf` file (Fast). |
+| `SAGHI_GGUF_FULL_SRC` | The `cohere-transcribe-2.0-Q8_0.gguf` file (Full). |
 | `SAGHI_TRANSCRIBE_CLI` | The compiled `transcribe-cli` (arm64). |
 | `SAGHI_GGUF_NOTICES_DIR` | Folder with `LICENSE`, `NOTICE` (the model) and `LICENSE-transcribe.cpp`. |
 | `SAGHI_PACKAGING_SCRATCH` | Cache directory for big downloads. Default: `saghi-mac/packaging/.cache`. |
@@ -41,11 +41,11 @@ Runtime variables used by the app itself: `SAGHI_MODEL_DIR` (where the model is;
 The workflow does both by itself. By hand:
 
 ```bash
-# Fast model (1.97 GB, sha256 f0fc615d...1ff4, pinned revision 715cbe09...); the Full model
-# cohere-transcribe-arabic-07-2026-Q8_0.gguf (2.41 GB, sha256 910de5c9...ef16) is fetched the same way
-curl -L -o cohere-transcribe-arabic-07-2026-Q6_K.gguf \
-  https://huggingface.co/handy-computer/cohere-transcribe-arabic-07-2026-gguf/resolve/715cbe09ca9b60fc1e497db1e4478fa9fcf4ac21/cohere-transcribe-arabic-07-2026-Q6_K.gguf
-# binary: transcribe.cpp commit adfc50210a3f026a655a3e19937d90ef2bf0728c
+# Fast model (1.84 GB, sha256 917dce43...f08f09, pinned revision c5ee570b...); the Full model
+# cohere-transcribe-2.0-Q8_0.gguf (2.35 GB, sha256 5541edf2...07d9ca) is fetched the same way
+curl -L -o cohere-transcribe-2.0-Q6_K.gguf \
+  https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q6_K.gguf
+# binary: transcribe.cpp commit fcdf11ce393741db1bf7a84c9d3b6d74c6684866 (0.6.0 or newer is needed for Transcribe 2.0)
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
   -DTRANSCRIBE_BUILD_TESTS=OFF -DTRANSCRIBE_BUILD_EXAMPLES=ON && cmake --build build --target transcribe-cli
 ```

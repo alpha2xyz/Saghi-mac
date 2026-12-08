@@ -98,7 +98,7 @@ See [docs/BUILDING.md](docs/BUILDING.md).
 ## Credits
 
 - **Saghi (صاغي)** is the original Windows app by **أسلس AI** in collaboration with **جندي**: https://asls-ai.auraspectrum.sa/saghi/
-- The speech model is **cohere-transcribe-arabic-07-2026** by **Cohere Labs** (Apache 2.0): https://huggingface.co/CohereLabs/cohere-transcribe-arabic-07-2026 , run as Q6_K (Fast) and Q8_0 (Full) GGUF files ([handy-computer](https://huggingface.co/handy-computer/cohere-transcribe-arabic-07-2026-gguf), Apache 2.0) by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT).
+- The speech model is **cohere-transcribe-2.0** by **Cohere Labs** (Apache 2.0): https://huggingface.co/CohereLabs/cohere-transcribe-2.0 , run as Q6_K (Fast) and Q8_0 (Full) GGUF files ([handy-computer](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf), Apache 2.0) by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT).
 - Other open-source components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 **Saghi-mac is an independent, free, community Mac version. It is not the official app and is not affiliated with or endorsed by أسلس AI.**
@@ -199,7 +199,7 @@ MIT. See [LICENSE](LICENSE). The model and third-party libraries keep their own 
 ## حقوق ونسبة
 
 - **صاغي** هو تطبيق Windows الأصلي من **أسلس AI** بالتعاون مع **جندي**: https://asls-ai.auraspectrum.sa/saghi/
-- نموذج التعرف على الكلام **cohere-transcribe-arabic-07-2026** من **Cohere Labs** (رخصة Apache 2.0): https://huggingface.co/CohereLabs/cohere-transcribe-arabic-07-2026
+- نموذج التعرف على الكلام **cohere-transcribe-2.0** من **Cohere Labs** (رخصة Apache 2.0): https://huggingface.co/CohereLabs/cohere-transcribe-2.0
 - المكونات المفتوحة الأخرى مذكورة في [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 **Saghi-mac نسخة Mac مستقلة ومجانية من المجتمع. ليست التطبيق الرسمي، وليست مرتبطة بأسلس AI أو معتمدة منها.**
