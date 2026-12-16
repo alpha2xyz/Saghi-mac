@@ -29,6 +29,12 @@
 
 اضغط الاختصار مرة، تكلّم بالعربية، ثم اضغطه مرة ثانية. يحوّل Saghi-mac كلامك إلى نص منظّف ويلصقه في مكان الكتابة. ويعيش في أيقونة صغيرة في شريط القوائم: لا نافذة تزاحمك.
 
+## البداية السريعة
+
+1. نزّل `Install-Saghi-mac.zip` من [أحدث إصدار](https://github.com/alpha2xyz/Saghi-mac/releases/latest).
+2. شغّل المثبّت (التفاصيل في قسم التثبيت).
+3. اضغط **Control + Command** وتكلّم، ثم اضغطه مرة ثانية.
+
 ## المتطلبات
 
 - جهاز Mac بمعالج Apple silicon (M1 أو أحدث). أجهزة Intel غير مدعومة.
@@ -93,6 +99,13 @@
 
 بياناتك في `~/Library/Application Support/Saghi/`. واجهة API محلية تعمل على `127.0.0.1:17865` فقط، ولا تستمع لأي اتصال من الشبكة. كل المسارات ما عدا `/api/health` تحتاج الترويسة `Authorization: Bearer <token>`، والرمز في `~/Library/Application Support/Saghi/api_token` (أو نفّذ `python -m saghi.cli token`، وأضف `--rotate` لتغييره).
 
+## حل المشكلات
+
+- **الاختصار ما يشتغل:** فعّل Saghi في Input Monitoring، ثم أعد تشغيل صاغي.
+- **النص ما ينلصق:** فعّل Saghi في Accessibility. النص يبقى في الحافظة، فتقدر تلصقه بـ Cmd+V.
+- **ما يسمع صوتك:** فعّل Saghi في Microphone، واختر الميكروفون الصحيح من الإعدادات ثم الإملاء.
+- **مشكلة ثانية:** افتح [Issue](https://github.com/alpha2xyz/Saghi-mac/issues) أو اسأل في [Discussions](https://github.com/alpha2xyz/Saghi-mac/discussions).
+
 ## التحديث
 
 من الإصدار 0.2.0 وما بعده: افتح **الإعدادات** ثم **التطبيق** ثم **التحقق من التحديثات**. إذا وُجد إصدار أحدث اضغط **تحديث الآن**:
@@ -104,9 +117,9 @@
 
 الإصدار 0.1.0 لا يحتوي زر التحديث: ثبّت الإصدار 0.2.0 مرة واحدة بالمثبّت كما في قسم التثبيت.
 
-## البناء من المصدر
+## البناء من المصدر والمساهمة
 
-راجع [docs/BUILDING.md](docs/BUILDING.md).
+راجع [docs/BUILDING.md](docs/BUILDING.md). المساهمات مرحّب بها: افتح Issue للمشكلة أو الفكرة، أو أرسل Pull Request.
 
 ## حقوق ونسبة
 
@@ -150,6 +163,12 @@ Tap your shortcut, speak Arabic, tap it again. Saghi-mac turns your speech into 
 **Why a ~4.8 GB download?** The whole speech model is installed on your Mac; that is what lets it work offline and keep your voice local.
 
 ▶️ [Watch the 12-second demo](docs/assets/saghi-demo-apple-12s.mp4)
+
+## Quick start
+
+1. Download `Install-Saghi-mac.zip` from the [latest release](https://github.com/alpha2xyz/Saghi-mac/releases/latest).
+2. Run the installer (details in [Install](#install)).
+3. Press **Control + Command**, speak, press it again.
 
 ## Requirements
 
@@ -219,6 +238,13 @@ The sidebar shows a blue **Local, no internet** dot and a green **Ready to dicta
 
 Your data lives in `~/Library/Application Support/Saghi/`. A local API listens on `127.0.0.1:17865` only, never on the network. Every route except `/api/health` needs `Authorization: Bearer <token>`; the token is in `~/Library/Application Support/Saghi/api_token` (or run `python -m saghi.cli token`, add `--rotate` to replace it).
 
+## Troubleshooting
+
+- **The shortcut does nothing:** switch Saghi on in Input Monitoring, then restart Saghi.
+- **The text is not pasted:** switch Saghi on in Accessibility. The text is still on the clipboard: press Cmd+V.
+- **Saghi does not hear you:** switch Saghi on in Microphone and pick the right microphone in Settings, Dictation.
+- **Anything else:** open an [issue](https://github.com/alpha2xyz/Saghi-mac/issues) or ask in [Discussions](https://github.com/alpha2xyz/Saghi-mac/discussions).
+
 ## Updating
 
 From version 0.2.0 on, open **Settings, App**, then **Check for updates**. If a newer release exists, click **Update now**:
@@ -230,9 +256,9 @@ Every download is checked against the release's SHA256SUMS before it is used. Sa
 
 Version 0.1.0 has no update button: install 0.2.0 once with the installer, as in [Install](#install).
 
-## Build from source
+## Build from source and contributing
 
-See [docs/BUILDING.md](docs/BUILDING.md).
+See [docs/BUILDING.md](docs/BUILDING.md). Contributions are welcome: open an issue for a bug or idea, or send a pull request.
 
 ## Credits
 
