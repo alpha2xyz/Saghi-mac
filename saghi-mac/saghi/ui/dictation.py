@@ -70,7 +70,7 @@ from typing import Optional
 
 import numpy as np
 import soundfile as sf
-from PySide6.QtCore import QObject, QThread, Signal
+from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
 from .. import history, openrouter, paste, paste_probe, paths
 from ..cleanup import finish_dictation
@@ -95,6 +95,10 @@ MIN_RECORDING_S = 0.4
 # waits at most this long, then shows the recording pill and finishes the
 # start when the mic answers (see _on_hold_started / _on_mic_opened).
 MIC_OPEN_WAIT_S = 0.25
+# A mic that has not answered after this long is stuck (a wedged audio
+# driver): stop waiting, free the hotkey, and show a red "restart" error
+# instead of a green light that does nothing.
+MIC_OPEN_GIVE_UP_S = 6.0
 
 # Tap-to-toggle: a hotkey press released within this time is a "tap" and keeps
 # recording (latched) until the hotkey is pressed again; longer is a hold.
@@ -240,6 +244,9 @@ class DictationController(QObject):
         # Slow mic open in progress (see MIC_OPEN_WAIT_S): the token of the
         # open we are waiting for, and what the user did meanwhile.
         self._open_token: Optional[object] = None
+        # Token of a mic open we gave up on (MIC_OPEN_GIVE_UP_S); while set
+        # the status stays "error" so the light is red, not green.
+        self._stuck_token: Optional[object] = None
         self._end_requested = False
         self._cancel_requested = False
         # Tap-to-toggle state: when the current press began, whether the
@@ -373,6 +380,8 @@ class DictationController(QObject):
             return "processing", ""
         if pill_state == "error":
             return "error", self._error_message
+        if self._stuck_token is not None:
+            return "error", strings.INDICATOR_ERROR_MIC_STUCK
         if not self._enabled:
             return "disabled", ""
         if self._engine_status.state == "loading" and not self._engine.is_loaded:
@@ -459,6 +468,12 @@ class DictationController(QObject):
         if self._busy:
             logger.debug("hold_started ignored -- a dictation is already in progress")
             return
+        if self._stuck_token is not None:
+            # The last open never answered and still holds the audio driver:
+            # a second open would hang too (and could leave a stream live).
+            logger.info("hold_started ignored -- the microphone is still stuck")
+            self._show_error(strings.INDICATOR_ERROR_MIC_STUCK, hide_ms=6000)
+            return
         self._busy = True
         self._press_time = time.monotonic()
         self._latched = False
@@ -497,8 +512,31 @@ class DictationController(QObject):
         self.indicator.set_style(settings.waveform_style)
         self.indicator.set_color(settings.waveform_color)
         self.indicator.show_recording(self.recorder.level)
+        QTimer.singleShot(int(MIC_OPEN_GIVE_UP_S * 1000), lambda: self._on_mic_open_timeout(token))
+
+    def _on_mic_open_timeout(self, token) -> None:
+        if token is not self._open_token or self._stopped:
+            return  # the mic answered (or the hold ended) in time
+        name = self._settings_manager.current.microphone or "default"
+        logger.error("Microphone %r did not open within %.0fs -- gave up (restart Saghi to recover)", name, MIC_OPEN_GIVE_UP_S)
+        self._open_token = None
+        self._stuck_token = token
+        self._latched = False
+        self._ignore_release = False
+        self._busy = False
+        if self._settings_manager.current.sound_feedback:
+            sounds.play(sounds.ERROR)
+        self._show_error(strings.INDICATOR_ERROR_MIC_STUCK, hide_ms=6000)
 
     def _on_mic_opened(self, token, error) -> None:
+        if self._stuck_token is not None and token is self._stuck_token:
+            # The stuck mic finally answered: drop what it opened, clear the red light.
+            self._stuck_token = None
+            if error is None:
+                self.recorder.cancel()
+            logger.info("Microphone answered after Saghi gave up on it -- discarded, status cleared")
+            self._recompute_status()
+            return
         if token is not self._open_token:
             return
         self._open_token = None

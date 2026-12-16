@@ -46,6 +46,7 @@ DELETE = "حذف"
 
 TRAY_OPEN = "فتح إعدادات صاغي"
 TRAY_QUIT = "إنهاء"
+TRAY_RESTART = "إعادة تشغيل صاغي"
 TRAY_ENGINE_PREFIX = "المحرك: "
 
 # ---- engine status (shared by the tray menu line and the header chip) ---
@@ -214,6 +215,17 @@ SETTINGS_TAP_TOGGLE_HINT = "اضغط مرة للبدء ومرة أخرى للص�
 SETTINGS_QUIT_LABEL = "إنهاء صاغي"
 SETTINGS_QUIT_HINT = "يوقف الإملاء ويغلق التطبيق"
 SETTINGS_QUIT_BUTTON = "إنهاء صاغي"
+SETTINGS_RESTART_LABEL = "إعادة تشغيل صاغي"
+SETTINGS_RESTART_HINT = "إذا علق صاغي أو الميكروفون، يقفله ويفتحه من جديد"
+SETTINGS_RESTART_BUTTON = "إعادة تشغيل"
+SETTINGS_MIC_TEST_LABEL = "فحص الميكروفون"
+SETTINGS_MIC_TEST_BUTTON = "افحص"
+SETTINGS_MIC_TEST_HINT = "يسجل ثانيتين ويتأكد أن الصوت يوصل"
+MIC_TEST_RUNNING = "جاري الفحص... تكلم"
+MIC_TEST_OK = "🟢 الميكروفون شغال"
+MIC_TEST_SILENT = "🟠 الميكروفون فتح بس ما وصل صوت"
+MIC_TEST_STUCK = "🔴 الميكروفون ما استجاب: أعد تشغيل صاغي"
+MIC_TEST_FAILED = "🔴 تعذر فتح الميكروفون"
 
 # ---- home page -------------------------------------------------------------
 
@@ -351,6 +363,8 @@ def openrouter_test_failure(error: str) -> str:
 INDICATOR_PROCESSING = "جارٍ المعالجة…"
 INDICATOR_LOADING_MODEL = "جارٍ تحميل النموذج…"
 INDICATOR_ERROR_MIC = "تعذر الوصول إلى الميكروفون"
+# The mic never answered (a stuck audio driver): only a restart clears it.
+INDICATOR_ERROR_MIC_STUCK = "الميكروفون ما استجاب: أعد تشغيل صاغي"
 # The Mac's own mic delivered pure silence: macOS is withholding the
 # Microphone permission from Saghi.
 INDICATOR_ERROR_MIC_PERMISSION = "إذن الميكروفون ناقص: فعّل صاغي من إعدادات النظام > الخصوصية والأمان > الميكروفون"

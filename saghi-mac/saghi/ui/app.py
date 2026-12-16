@@ -47,6 +47,7 @@ from PySide6.QtWidgets import QApplication
 from .. import history, login_item, paths
 from ..engine import SaghiEngine
 from ..settings import SettingsManager, settings_path
+from . import strings
 from .dictation import DictationController
 from .engine_status import EngineStatusBridge
 from .mainwindow import MainWindow
@@ -215,6 +216,10 @@ def build(argv: Optional[list] = None) -> AppContext:
     dictation.open_app_requested.connect(_show_main_window)
     main_window.quit_requested.connect(_quit)
     main_window.restart_requested.connect(_restart)
+    # The window's green "ready" light must turn red when the mic is stuck.
+    dictation.status_changed.connect(
+        lambda state, message: main_window.set_mic_stuck(state == "error" and message == strings.INDICATOR_ERROR_MIC_STUCK)
+    )
     # While the settings page records a new shortcut the global hotkey is paused.
     main_window.settings_page.hotkey_capture_changed.connect(
         lambda on: dictation.suspend_hotkey() if on else dictation.resume_hotkey()
@@ -237,6 +242,7 @@ def build(argv: Optional[list] = None) -> AppContext:
         dictation_controller=dictation,
         settings_manager=settings_manager,
         on_open=_show_main_window,
+        on_restart=_restart,
     )
     tray.show()
     # macOS can hide a status item (e.g. not allowed in System Settings >

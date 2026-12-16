@@ -102,6 +102,7 @@ class SaghiTray(QSystemTrayIcon):
         dictation_controller: Optional[object] = None,
         settings_manager=None,
         on_open=None,
+        on_restart=None,
         parent=None,
     ):
         frames = _build_frames()
@@ -141,6 +142,11 @@ class SaghiTray(QSystemTrayIcon):
         menu.addAction(open_action)
 
         menu.addSeparator()
+
+        if on_restart is not None:
+            restart_action = QAction(strings.TRAY_RESTART, menu)
+            restart_action.triggered.connect(on_restart)
+            menu.addAction(restart_action)
 
         quit_action = QAction(strings.TRAY_QUIT, menu)
         quit_action.triggered.connect(on_quit)

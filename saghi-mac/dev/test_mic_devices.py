@@ -359,6 +359,30 @@ controller._on_hold_started()
 check(controller._recording_active and fast.started, "a fast mic is recording the moment the press is handled")
 controller._on_cancelled()
 
+print("\n--- 8. A mic that never answers: give up, red light, hotkey free again ---")
+# Before the fix Saghi waited forever: busy, and the light stayed green.
+dictation_mod.MIC_OPEN_GIVE_UP_S = 0.5
+stuck = _SlowRecorder(1.5)
+controller.recorder = stuck
+controller._on_hold_started()
+controller._on_hold_ended()  # a tap: recording latched on
+check(pump_until(lambda: not controller._busy, timeout=1.2), "gave up on the stuck mic: not busy any more")
+check(controller.status == "error", "status is error (red), not ready (green)")
+check(controller.status_message == strings.INDICATOR_ERROR_MIC_STUCK, "the error says to restart Saghi")
+controller.indicator.hide_indicator()
+app.processEvents()
+check(controller.status == "error", "still red after the pill hides: the mic is still stuck")
+starts_before = stuck.started
+second = _SlowRecorder(0.0)
+controller.recorder = second
+controller._on_hold_started()
+check(not second.started and not controller._busy, "a press while stuck opens nothing (a second open would hang too)")
+check(controller.status_message == strings.INDICATOR_ERROR_MIC_STUCK, "the press shows the restart message again")
+controller.indicator.hide_indicator()
+controller.recorder = stuck
+check(pump_until(lambda: stuck.cancelled), "the late answer is closed, not left recording")
+check(controller.status == "ready", "back to ready once the stuck mic finally answers")
+
 controller.stop()
 
 print(f"\nALL PASSED ({_checks} checks)")
