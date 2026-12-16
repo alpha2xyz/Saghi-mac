@@ -237,6 +237,7 @@ def build(argv: Optional[list] = None) -> AppContext:
         dictation_controller=dictation,
         settings_manager=settings_manager,
         on_open=_show_main_window,
+        on_restart=_restart,
     )
     tray.show()
     # macOS can hide a status item (e.g. not allowed in System Settings >

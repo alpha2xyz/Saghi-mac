@@ -80,6 +80,18 @@ check(ctx.main_window.windowTitle() == "صاغي", "main window title is صاغ�
 check(ctx.main_window.history_page is not None, "history page constructed")
 check(ctx.main_window.filejob_page is not None, "file job page constructed")
 check(ctx.main_window.settings_page is not None, "settings page constructed")
+
+# Restart button (settings + tray) and the mic test button.
+_sp = ctx.main_window.settings_page
+_restarts = []
+ctx.main_window.restart_requested.disconnect()  # never really relaunch from a test
+ctx.main_window.restart_requested.connect(lambda: _restarts.append(1))
+_sp.restart_btn.click()
+check(_restarts == [1], "settings 'restart Saghi' button reaches the app's restart")
+check(any(a.text() == strings.TRAY_RESTART for a in ctx.tray.contextMenu().actions()), "tray menu has 'restart Saghi'")
+_sp._mic_test_token = object()
+_sp._on_mic_test_timeout(_sp._mic_test_token)
+check(_sp.mic_test_result.text() == strings.MIC_TEST_STUCK and _sp.mic_test_btn.isEnabled(), "mic test that never answers shows red 'restart' and frees the button")
 check(ctx.engine_status.state == "cold", "engine status starts cold (model not loaded at startup)")
 check(ctx.engine.is_loaded is False, "engine.is_loaded is False at startup (never loads eagerly)")
 nav = ctx.main_window.nav

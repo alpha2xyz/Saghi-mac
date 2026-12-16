@@ -27,9 +27,11 @@ Notes on two fields:
 from __future__ import annotations
 
 import logging
+import threading
+import time
 from typing import List, Optional, Tuple
 
-from PySide6.QtCore import QEvent, Qt, QThread, Signal
+from PySide6.QtCore import QEvent, Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -315,6 +317,9 @@ class SettingsPage(QWidget):
     history_cleared = Signal()
     # Quit Saghi: the app owns that.
     quit_requested = Signal()
+    restart_requested = Signal()
+    # (result key) from the mic-test helper thread: ok / silent / failed.
+    _mic_test_done = Signal(str)
     # True while the shortcut recorder is listening, False when it is done: the
     # app pauses the global hotkey in between (DictationController).
     hotkey_capture_changed = Signal(bool)
@@ -382,6 +387,13 @@ class SettingsPage(QWidget):
         self.refresh_microphones()
         self.mic_combo.currentIndexChanged.connect(self._on_mic_changed)
         dictation.add_row(strings.SETTINGS_MIC_LABEL, self.mic_combo, strings.SETTINGS_MIC_HINT)
+
+        self.mic_test_btn = QPushButton(strings.SETTINGS_MIC_TEST_BUTTON)
+        self.mic_test_btn.clicked.connect(self._on_mic_test_clicked)
+        mic_test_row = dictation.add_row(strings.SETTINGS_MIC_TEST_LABEL, self.mic_test_btn, strings.SETTINGS_MIC_TEST_HINT)
+        self.mic_test_result = mic_test_row.findChild(QLabel, "rowHint")
+        self._mic_test_token: Optional[object] = None
+        self._mic_test_done.connect(self._on_mic_test_done)
 
         self.language_combo = QComboBox()
         self.language_combo.setMinimumWidth(_FIELD_WIDTH)
@@ -519,6 +531,10 @@ class SettingsPage(QWidget):
         self.quit_btn = QPushButton(strings.SETTINGS_QUIT_BUTTON)
         self.quit_btn.clicked.connect(self.quit_requested.emit)
         app_card.add_row(strings.SETTINGS_QUIT_LABEL, self.quit_btn, strings.SETTINGS_QUIT_HINT)
+
+        self.restart_btn = QPushButton(strings.SETTINGS_RESTART_BUTTON)
+        self.restart_btn.clicked.connect(self.restart_requested.emit)
+        app_card.add_row(strings.SETTINGS_RESTART_LABEL, self.restart_btn, strings.SETTINGS_RESTART_HINT)
         col_app.addWidget(app_card)
 
         self._openrouter_test_worker: Optional[_TestConnectionWorker] = None
@@ -600,6 +616,56 @@ class SettingsPage(QWidget):
         current = self._sm.current.hotkey
         self.hotkey_reset_btn.setVisible(current != DEFAULT_HOTKEY)
         self._set_hotkey_message("")
+
+    # ---- mic test -----------------------------------------------------------
+
+    MIC_TEST_SECONDS = 2.0
+    MIC_TEST_GIVE_UP_S = 6.0
+
+    def _on_mic_test_clicked(self) -> None:
+        """Record ~2 s from the chosen mic on a helper thread and say if sound arrived.
+
+        A stuck audio driver can block the open forever, so the UI gives up
+        after MIC_TEST_GIVE_UP_S and says "restart" instead of waiting.
+        """
+        token = object()
+        self._mic_test_token = token
+        self.mic_test_btn.setEnabled(False)
+        self.mic_test_result.setText(strings.MIC_TEST_RUNNING)
+        device = self._sm.current.microphone
+        done = self._mic_test_done
+
+        def _run() -> None:
+            rec = recorder.Recorder()
+            try:
+                rec.start(device=device)
+                time.sleep(self.MIC_TEST_SECONDS)
+                audio = rec.stop()
+            except Exception as exc:  # noqa: BLE001 -- shown as "failed"
+                logger.warning("Mic test failed: %s", exc)
+                result = "failed"
+            else:
+                result = "silent" if recorder.is_silent(audio) else "ok"
+            logger.info("Mic test (%s): %s", device or "default", result)
+            if self._mic_test_token is token:
+                done.emit(result)
+
+        threading.Thread(target=_run, name="saghi-mic-test", daemon=True).start()
+        QTimer.singleShot(int(self.MIC_TEST_GIVE_UP_S * 1000), lambda: self._on_mic_test_timeout(token))
+
+    def _on_mic_test_timeout(self, token) -> None:
+        if self._mic_test_token is token:
+            logger.error("Mic test: microphone did not answer within %.0fs", self.MIC_TEST_GIVE_UP_S)
+            self._on_mic_test_done("stuck")
+
+    def _on_mic_test_done(self, result: str) -> None:
+        self._mic_test_token = None
+        self.mic_test_btn.setEnabled(True)
+        self.mic_test_result.setText({
+            "ok": strings.MIC_TEST_OK,
+            "silent": strings.MIC_TEST_SILENT,
+            "stuck": strings.MIC_TEST_STUCK,
+        }.get(result, strings.MIC_TEST_FAILED))
 
     def _on_mic_changed(self, index: int) -> None:
         self._sm.update(microphone=self.mic_combo.itemData(index))

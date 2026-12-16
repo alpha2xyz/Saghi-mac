@@ -159,6 +159,7 @@ class MainWindow(QMainWindow):
         self.settings_page = SettingsPage(settings_manager, self)
         self.settings_page.hide()  # never shown itself; its groups are pages
         self.settings_page.quit_requested.connect(self.quit_requested.emit)
+        self.settings_page.restart_requested.connect(self.restart_requested.emit)
 
         self._ctx = pages.Context(settings_manager, engine, engine_status, self)
         self._specs = {}

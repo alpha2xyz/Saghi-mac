@@ -2,6 +2,15 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-16 - Stuck mic: red light + give up, restart button, mic test (branch `fix/mic-hang-restart-tray`)
+**Area:** `saghi/ui/dictation.py`, `settings_page.py`, `tray.py`, `app.py`, `mainwindow.py`, `strings.py`; tests `dev/test_mic_devices.py` (section 8), `dev/test_gui_smoke.py`.
+
+- Symptom on the owner's Mac: Saghi showed green "ready" but did nothing. Log: a mic stream close did not finish (20:04:45), then the next open never answered (20:05:16) and Saghi waited forever. Ollama was running with no model loaded; not the cause (memory 84% free). Fixed for now by quitting Ollama and restarting Saghi.
+- Fix: a mic open that has not answered in 6 s is given up: the hotkey is free again, the status turns error (red) with "restart Saghi" until the mic answers or a later open works. A late answer is closed, not left recording.
+- New: "restart Saghi" in Settings (next to quit) and in the menu-bar menu; "test microphone" button in Settings (records 2 s, says ok / silent / stuck).
+- Menu-bar icon: it is there (waveform glyph, right of the notch); the owner did not recognise it. Open question: use the Saghi logo instead.
+- Tests: new section 8 fails on main, passes here. mic_devices, status_ui, tap_toggle, home_page, gui_smoke, hotkey_custom, new_options, sidebar_fold, ui_redesign pass (installed app's Python). Not installed, not released.
+
 ## 2026-12-09 - v0.4.0 released and installed; Mac test script fixed (branch `fix/mac-session-gguf`)
 - v0.4.0 (Transcribe 2.0) published and installed on the owner's Mac with the release installer. Mac tests: 42 of 43 pass; `test_gui_apiserver.py` fails only because the installed Saghi already holds the API port (401 from the real app), not a release bug. 60 s of Arabic audio transcribed in 6.4 s.
 - `dev/mac_session.sh` still looked for the old PyTorch `model/` folder: it now checks `model-gguf/*.gguf`, defaults to `main`, and takes the test WAV as an argument or `SAGHI_TEST_WAV` (the app bundle has no sample audio).
