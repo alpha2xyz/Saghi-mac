@@ -1,117 +1,29 @@
-<p align="center"><img src="saghi-mac/packaging/icon/saghi-icon-1024.png" width="160" alt="Saghi-mac icon"></p>
-
-# Saghi-mac
-
-Free Arabic voice typing for Apple-silicon Macs. It runs fully offline, on your Mac. Your voice never leaves the device.
-
-Tap your shortcut, speak Arabic, tap it again. Saghi-mac turns your speech into clean text and pastes it where you were typing. It lives in a small menu-bar icon: no window in the way.
-
-<p align="center">
-<img src="saghi-mac/dev/screenshots/menubar-recording.gif" width="200" alt="The menu-bar icon while Saghi listens">
-</p>
-
-![Saghi-mac home window](saghi-mac/dev/screenshots/window-home.png)
-
-## Requirements
-
-- A Mac with Apple silicon (M1 or newer). Intel Macs are not supported.
-- macOS 13 (Ventura) or newer.
-- About 11 GB of free disk space while installing (the app takes about 5 GB afterwards).
-- 8 GB of RAM or more is recommended.
-
-## Install
-
-1. Open the latest release: https://github.com/alpha2xyz/Saghi-mac/releases/latest
-2. Download `Install-Saghi-mac.zip` from the release assets, then double-click it to unzip. You get `Install-Saghi-mac.command`.
-3. Double-click it. The first time, macOS Gatekeeper will block it because it is not signed:
-   - macOS 15 (Sequoia) or newer: double-click the file, then open System Settings, Privacy & Security, scroll down and click **Open Anyway**, then confirm.
-   - macOS 13 or 14: Control-click the file, choose **Open**, then click **Open** again.
-   - If macOS says the file "could not be executed because you do not have appropriate access privileges", open Terminal and run: `bash ~/Downloads/Install-Saghi-mac.command`
-4. The installer downloads the app (about 4.8 GB, in 3 parts), checks it, and installs Saghi to `~/Applications/Saghi.app`. It needs an internet connection only for this step. No admin password is needed.
-5. It asks if you want Saghi to start at login (default: no).
-
-To install a specific version, run the installer with `SAGHI_RELEASE_TAG=v0.1.0`.
-
-## Permissions
-
-macOS asks for these the first time you use each feature (System Settings, Privacy & Security):
-
-| Permission | Why |
-|---|---|
-| Microphone | To record your voice. |
-| Input Monitoring | To detect the global shortcut from any app. |
-| Accessibility | To paste the text into the active app, and to keep a one-key shortcut (like §) from also typing its character. |
-
-Look for **Saghi** in each list and switch it on. If you see `python3.12` instead, switch that one on.
-
-## Usage
-
-1. Click into any text field: browser, Notes, WhatsApp, Word, anything.
-2. Tap the shortcut once and speak. The default is **Control + Command**. Tap it again when you are done: the text is cleaned (hesitation sounds removed) and pasted, and it is also kept on the clipboard.
-3. Or hold the shortcut while you speak and let go to finish, if you prefer push-to-talk.
-4. Press **Esc** at any time to throw the recording away.
-
-**Any shortcut you like.** In Settings, Dictation, click the shortcut box and press the key or keys you want: one key (for example **§** or **F5**, or the right **Option** key alone), two modifiers, or a modifier plus a key (for example **Command + Space**). A one-key shortcut that normally types a character is kept from typing while Saghi uses it. Tap-to-toggle can be switched off if you only want hold-to-talk.
-
-Open **Settings, App, Transcribe an audio file** to transcribe audio or video files (WAV, MP3, M4A, AAC, FLAC, OGG, MP4). Long files are processed in safe chunks and progress is saved, so a stopped job resumes where it left off. You can export plain text, SRT or WebVTT.
-
-The **History** page keeps what you dictated. You can search it, copy, export an entry as a text file, delete one entry, or clear everything from Settings, App. Settings can also delete entries older than 7, 30 or 90 days automatically.
-
-### The menu-bar icon
-
-Saghi's waveform icon sits in the menu bar. While you dictate the waveform moves; while Saghi writes it keeps moving; then it goes still again. The notch stays closed and free for other apps, and clicking it does nothing for Saghi. Open Saghi's window from the menu-bar icon.
-
-Saghi plays soft sounds when recording starts, stops, or is thrown away (you can turn them off): a short rising ding to start and a warm two-note chime to stop.
-
-### The window
-
-![Saghi-mac settings](saghi-mac/dev/screenshots/window-settings-dictation.png)
-
-- **Home:** time saved, words dictated and time spoken, and a reminder of your shortcut.
-- **Meetings:** import a meeting recording (Voice Memos or any audio file, or drag it in). Saghi writes the transcript on your Mac; tap a line to correct it. **Write minutes** asks a local model (Gemma 4 through [Ollama](https://ollama.com), installed separately) for a summary, decisions and tasks, each linked to its moment in the recording. Export as Markdown or a web page.
-- **File transcription:** turn any audio file into text.
-- **History:** everything you dictated, searchable.
-- **Dictionary:** words Saghi should always write your way. When you correct a word in a meeting, it shows up here as a suggestion; approve it once and it applies everywhere.
-- **Settings,** split into **Dictation** (shortcut, tap-to-toggle, microphone, language, sounds, auto-paste), **Text** (clean-up level, optional rewrite), **Models** (the speech model: **Saghi Fast**, the default, about 3 seconds per minute of speech, or **Saghi Full**, closer to the original model, about 4 seconds; both are GGUF quantizations, Q6_K and Q8_0; and the local model that writes minutes) and **App** (launch at login, font, history, updates, quit). `Cmd+,` opens Settings.
-
-![Saghi-mac meeting minutes](saghi-mac/dev/screenshots/window-meeting.png)
-
-The sidebar shows a blue **Local, no internet** dot and a green **Ready to dictate** dot. Closing the window only hides it; Saghi keeps running in the menu bar. There is no Dock icon.
-
-Your data lives in `~/Library/Application Support/Saghi/`. A local API listens on `127.0.0.1:17865` only, never on the network. Every route except `/api/health` needs `Authorization: Bearer <token>`; the token is in `~/Library/Application Support/Saghi/api_token` (or run `python -m saghi.cli token`, add `--rotate` to replace it).
-
-## Updating
-
-From version 0.2.0 on, open **Settings, App**, then **Check for updates**. If a newer release exists, click **Update now**:
-
-- Usually only Saghi's own code changed. The app downloads a small file (a few MB), checks it, installs it, and asks you to restart Saghi.
-- If a release changes the app's libraries, Saghi quits and opens the full installer in Terminal, which updates everything by itself (about 4.8 GB download).
-
-Every download is checked against the release's SHA256SUMS before it is used. Saghi only contacts GitHub when you click the button, or once a day if you turn on **Check for updates automatically** (off by default). It never installs an update without your click.
-
-Version 0.1.0 has no update button: install 0.2.0 once with the installer, as in [Install](#install).
-
-## Build from source
-
-See [docs/BUILDING.md](docs/BUILDING.md).
-
-## Credits
-
-- **Saghi (صاغي)** is the original Windows app by **أسلس AI** in collaboration with **جندي**: https://asls-ai.auraspectrum.sa/saghi/
-- The speech model is **cohere-transcribe-2.0** by **Cohere Labs** (Apache 2.0): https://huggingface.co/CohereLabs/cohere-transcribe-2.0 , run as Q6_K (Fast) and Q8_0 (Full) GGUF files ([handy-computer](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf), Apache 2.0) by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT).
-- Other open-source components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-**Saghi-mac is an independent, free, community Mac version. It is not the official app and is not affiliated with or endorsed by أسلس AI.**
-
-## License
-
-MIT. See [LICENSE](LICENSE). The model and third-party libraries keep their own licenses.
-
----
-
 <div dir="rtl">
 
+<p align="center"><a href="#saghi-mac-arabic">العربية</a> · <a href="#saghi-mac-english">English</a></p>
+
+<p align="center"><img src="docs/assets/saghi-launch-apple-1600x900.png" alt="صاغي: كتابة صوتية عربية على الماك"></p>
+
+<a id="saghi-mac-arabic"></a>
 # Saghi-mac (صاغي لنظام Mac)
+
+**كتابة صوتية عربية مجانية للماك، تشتغل من شريط القوائم وبدون إنترنت.**
+
+## ليش صاغي؟
+
+- **بدون إنترنت:** التفريغ كله يصير على جهازك. الإنترنت يلزم وقت التثبيت فقط.
+- **صوتك ما يغادر جهازك:** لا سحابة ولا حساب ولا إرسال لأي خادم.
+- **سريع:** النموذج السريع (الافتراضي) يكتب دقيقة الكلام في حوالي 3 ثواني.
+- **تفريغ الملفات والاجتماعات محلياً:** ملفات صوت وفيديو، ومحاضر اجتماعات بنموذج محلي، مع تصدير نص وSRT وWebVTT.
+- **عامية وفصحى:** يفهم اللهجة السعودية والفصحى. أرقام الدقة المقاسة في [docs/TRANSCRIBE2_EVAL.md](docs/TRANSCRIBE2_EVAL.md).
+
+▶️ [شاهد العرض (12 ثانية)](docs/assets/saghi-demo-apple-12s.mp4)
+
+**ليش التنزيل حوالي 4.8 GB؟** لأن نموذج الكلام كامل ينزل على جهازك، وهذا اللي يخليه يشتغل بدون إنترنت وبدون ما يطلع صوتك.
+
+> **Saghi-mac نسخة Mac مستقلة ومجانية من المجتمع. ليست التطبيق الرسمي، وليست مرتبطة بأسلس AI أو معتمدة منها.**
+
+## كيف يشتغل
 
 كتابة صوتية عربية مجانية لأجهزة Mac بمعالج Apple silicon. تعمل بالكامل دون إنترنت وعلى جهازك، وصوتك لا يغادر الجهاز.
 
@@ -209,3 +121,127 @@ MIT. See [LICENSE](LICENSE). The model and third-party libraries keep their own 
 MIT. راجع [LICENSE](LICENSE). للنموذج والمكتبات الخارجية رخصها الخاصة.
 
 </div>
+
+---
+
+<p align="center"><img src="saghi-mac/packaging/icon/saghi-icon-1024.png" width="160" alt="Saghi-mac icon"></p>
+
+<a id="saghi-mac-english"></a>
+# Saghi-mac (English)
+
+Free Arabic voice typing for Apple-silicon Macs. It runs fully offline, on your Mac. Your voice never leaves the device.
+
+Tap your shortcut, speak Arabic, tap it again. Saghi-mac turns your speech into clean text and pastes it where you were typing. It lives in a small menu-bar icon: no window in the way.
+
+<p align="center">
+<img src="saghi-mac/dev/screenshots/menubar-recording.gif" width="200" alt="The menu-bar icon while Saghi listens">
+</p>
+
+![Saghi-mac home window](saghi-mac/dev/screenshots/window-home.png)
+
+## Why Saghi
+
+- **Works offline:** all transcription runs on your Mac. Internet is needed only to install.
+- **Your voice never leaves the device:** no cloud, no account, no server.
+- **Fast:** the default Fast model writes a minute of speech in about 3 seconds.
+- **Local file and meeting transcription:** audio and video files, plus meeting minutes from a local model; export text, SRT or WebVTT.
+- **Saudi dialect and MSA:** measured accuracy is in [docs/TRANSCRIBE2_EVAL.md](docs/TRANSCRIBE2_EVAL.md).
+
+**Why a ~4.8 GB download?** The whole speech model is installed on your Mac; that is what lets it work offline and keep your voice local.
+
+▶️ [Watch the 12-second demo](docs/assets/saghi-demo-apple-12s.mp4)
+
+## Requirements
+
+- A Mac with Apple silicon (M1 or newer). Intel Macs are not supported.
+- macOS 13 (Ventura) or newer.
+- About 11 GB of free disk space while installing (the app takes about 5 GB afterwards).
+- 8 GB of RAM or more is recommended.
+
+## Install
+
+1. Open the latest release: https://github.com/alpha2xyz/Saghi-mac/releases/latest
+2. Download `Install-Saghi-mac.zip` from the release assets, then double-click it to unzip. You get `Install-Saghi-mac.command`.
+3. Double-click it. The first time, macOS Gatekeeper will block it because it is not signed:
+   - macOS 15 (Sequoia) or newer: double-click the file, then open System Settings, Privacy & Security, scroll down and click **Open Anyway**, then confirm.
+   - macOS 13 or 14: Control-click the file, choose **Open**, then click **Open** again.
+   - If macOS says the file "could not be executed because you do not have appropriate access privileges", open Terminal and run: `bash ~/Downloads/Install-Saghi-mac.command`
+4. The installer downloads the app (about 4.8 GB, in 3 parts), checks it, and installs Saghi to `~/Applications/Saghi.app`. It needs an internet connection only for this step. No admin password is needed.
+5. It asks if you want Saghi to start at login (default: no).
+
+To install a specific version, run the installer with `SAGHI_RELEASE_TAG=v0.1.0`.
+
+## Permissions
+
+macOS asks for these the first time you use each feature (System Settings, Privacy & Security):
+
+| Permission | Why |
+|---|---|
+| Microphone | To record your voice. |
+| Input Monitoring | To detect the global shortcut from any app. |
+| Accessibility | To paste the text into the active app, and to keep a one-key shortcut (like §) from also typing its character. |
+
+Look for **Saghi** in each list and switch it on. If you see `python3.12` instead, switch that one on.
+
+## Usage
+
+1. Click into any text field: browser, Notes, WhatsApp, Word, anything.
+2. Tap the shortcut once and speak. The default is **Control + Command**. Tap it again when you are done: the text is cleaned (hesitation sounds removed) and pasted, and it is also kept on the clipboard.
+3. Or hold the shortcut while you speak and let go to finish, if you prefer push-to-talk.
+4. Press **Esc** at any time to throw the recording away.
+
+**Any shortcut you like.** In Settings, Dictation, click the shortcut box and press the key or keys you want: one key (for example **§** or **F5**, or the right **Option** key alone), two modifiers, or a modifier plus a key (for example **Command + Space**). A one-key shortcut that normally types a character is kept from typing while Saghi uses it. Tap-to-toggle can be switched off if you only want hold-to-talk.
+
+Open **Settings, App, Transcribe an audio file** to transcribe audio or video files (WAV, MP3, M4A, AAC, FLAC, OGG, MP4). Long files are processed in safe chunks and progress is saved, so a stopped job resumes where it left off. You can export plain text, SRT or WebVTT.
+
+The **History** page keeps what you dictated. You can search it, copy, export an entry as a text file, delete one entry, or clear everything from Settings, App. Settings can also delete entries older than 7, 30 or 90 days automatically.
+
+### The menu-bar icon
+
+Saghi's waveform icon sits in the menu bar. While you dictate the waveform moves; while Saghi writes it keeps moving; then it goes still again. The notch stays closed and free for other apps, and clicking it does nothing for Saghi. Open Saghi's window from the menu-bar icon.
+
+Saghi plays soft sounds when recording starts, stops, or is thrown away (you can turn them off): a short rising ding to start and a warm two-note chime to stop.
+
+### The window
+
+![Saghi-mac settings](saghi-mac/dev/screenshots/window-settings-dictation.png)
+
+- **Home:** time saved, words dictated and time spoken, and a reminder of your shortcut.
+- **Meetings:** import a meeting recording (Voice Memos or any audio file, or drag it in). Saghi writes the transcript on your Mac; tap a line to correct it. **Write minutes** asks a local model (Gemma 4 through [Ollama](https://ollama.com), installed separately) for a summary, decisions and tasks, each linked to its moment in the recording. Export as Markdown or a web page.
+- **File transcription:** turn any audio file into text.
+- **History:** everything you dictated, searchable.
+- **Dictionary:** words Saghi should always write your way. When you correct a word in a meeting, it shows up here as a suggestion; approve it once and it applies everywhere.
+- **Settings,** split into **Dictation** (shortcut, tap-to-toggle, microphone, language, sounds, auto-paste), **Text** (clean-up level, optional rewrite), **Models** (the speech model: **Saghi Fast**, the default, about 3 seconds per minute of speech, or **Saghi Full**, closer to the original model, about 4 seconds; both are GGUF quantizations, Q6_K and Q8_0; and the local model that writes minutes) and **App** (launch at login, font, history, updates, quit). `Cmd+,` opens Settings.
+
+![Saghi-mac meeting minutes](saghi-mac/dev/screenshots/window-meeting.png)
+
+The sidebar shows a blue **Local, no internet** dot and a green **Ready to dictate** dot. Closing the window only hides it; Saghi keeps running in the menu bar. There is no Dock icon.
+
+Your data lives in `~/Library/Application Support/Saghi/`. A local API listens on `127.0.0.1:17865` only, never on the network. Every route except `/api/health` needs `Authorization: Bearer <token>`; the token is in `~/Library/Application Support/Saghi/api_token` (or run `python -m saghi.cli token`, add `--rotate` to replace it).
+
+## Updating
+
+From version 0.2.0 on, open **Settings, App**, then **Check for updates**. If a newer release exists, click **Update now**:
+
+- Usually only Saghi's own code changed. The app downloads a small file (a few MB), checks it, installs it, and asks you to restart Saghi.
+- If a release changes the app's libraries, Saghi quits and opens the full installer in Terminal, which updates everything by itself (about 4.8 GB download).
+
+Every download is checked against the release's SHA256SUMS before it is used. Saghi only contacts GitHub when you click the button, or once a day if you turn on **Check for updates automatically** (off by default). It never installs an update without your click.
+
+Version 0.1.0 has no update button: install 0.2.0 once with the installer, as in [Install](#install).
+
+## Build from source
+
+See [docs/BUILDING.md](docs/BUILDING.md).
+
+## Credits
+
+- **Saghi (صاغي)** is the original Windows app by **أسلس AI** in collaboration with **جندي**: https://asls-ai.auraspectrum.sa/saghi/
+- The speech model is **cohere-transcribe-2.0** by **Cohere Labs** (Apache 2.0): https://huggingface.co/CohereLabs/cohere-transcribe-2.0 , run as Q6_K (Fast) and Q8_0 (Full) GGUF files ([handy-computer](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf), Apache 2.0) by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT).
+- Other open-source components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+**Saghi-mac is an independent, free, community Mac version. It is not the official app and is not affiliated with or endorsed by أسلس AI.**
+
+## License
+
+MIT. See [LICENSE](LICENSE). The model and third-party libraries keep their own licenses.
