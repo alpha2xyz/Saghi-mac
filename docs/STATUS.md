@@ -425,3 +425,7 @@ Newest first. Every session adds an entry before it ends.
 - Release v0.2.1.
 
 A Mac session (`session_01UcqqWojo1WsTm9xegYeBaT`) started on this branch at the same time and is working on the diagnosis.
+
+## 2026-12-16: launch README (docs only)
+- PR #32 merged: Arabic-first README, selling points, quick start, troubleshooting, launch image and 12 s demo in docs/assets. Repo: menu-bar description, 20 topics, Discussions on.
+- Deleted: branch docs/launch-readme. Next: owner uploads the social preview image in repo settings.
