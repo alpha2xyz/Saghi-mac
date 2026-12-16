@@ -6,7 +6,8 @@ Newest first. Every session adds an entry before it ends.
 **Area:** `saghi/ui/dictation.py`, `settings_page.py`, `tray.py`, `app.py`, `mainwindow.py`, `strings.py`; tests `dev/test_mic_devices.py` (section 8), `dev/test_gui_smoke.py`.
 
 - Symptom on the owner's Mac: Saghi showed green "ready" but did nothing. Log: a mic stream close did not finish (20:04:45), then the next open never answered (20:05:16) and Saghi waited forever. Ollama was running with no model loaded; not the cause (memory 84% free). Fixed for now by quitting Ollama and restarting Saghi.
-- Fix: a mic open that has not answered in 6 s is given up: the hotkey is free again, the status turns error (red) with "restart Saghi" until the mic answers or a later open works. A late answer is closed, not left recording.
+- Root cause: `stream.stop()/close()` hung inside the audio driver (left on a helper thread), and every later open then hangs too. Only a restart clears it; Saghi cannot retry its way out.
+- Fix: a mic open that has not answered in 6 s is given up. Status turns error (red) with "restart Saghi" in the menu bar and in the window's light (that light used to follow only the model, so it stayed green). Presses while stuck open nothing and repeat the message. A late answer is closed, not left recording.
 - New: "restart Saghi" in Settings (next to quit) and in the menu-bar menu; "test microphone" button in Settings (records 2 s, says ok / silent / stuck).
 - Menu-bar icon: it is there (waveform glyph, right of the notch); the owner did not recognise it. Open question: use the Saghi logo instead.
 - Tests: new section 8 fails on main, passes here. mic_devices, status_ui, tap_toggle, home_page, gui_smoke, hotkey_custom, new_options, sidebar_fold, ui_redesign pass (installed app's Python). Not installed, not released.

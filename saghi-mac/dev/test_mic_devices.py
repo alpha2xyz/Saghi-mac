@@ -372,6 +372,14 @@ check(controller.status_message == strings.INDICATOR_ERROR_MIC_STUCK, "the error
 controller.indicator.hide_indicator()
 app.processEvents()
 check(controller.status == "error", "still red after the pill hides: the mic is still stuck")
+starts_before = stuck.started
+second = _SlowRecorder(0.0)
+controller.recorder = second
+controller._on_hold_started()
+check(not second.started and not controller._busy, "a press while stuck opens nothing (a second open would hang too)")
+check(controller.status_message == strings.INDICATOR_ERROR_MIC_STUCK, "the press shows the restart message again")
+controller.indicator.hide_indicator()
+controller.recorder = stuck
 check(pump_until(lambda: stuck.cancelled), "the late answer is closed, not left recording")
 check(controller.status == "ready", "back to ready once the stuck mic finally answers")
 

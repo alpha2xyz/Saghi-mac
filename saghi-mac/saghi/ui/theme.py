@@ -39,6 +39,7 @@ STATUS_COLORS = {
     "loading": "#FF9F0A",
     "cold": "#34C759",  # loads on first use: shown as ready
     "local": "#0A84FF",
+    "error": "#FF3B30",  # the mic is stuck (see DictationController)
 }
 
 # Preset colours offered for the recording indicator (Settings page); the

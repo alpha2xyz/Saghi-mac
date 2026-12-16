@@ -121,6 +121,8 @@ class MainWindow(QMainWindow):
         sh.setSpacing(8)
         self.status_dot = widgets.StatusDot()
         self.status_dot.set_state(engine_status.state)
+        self._engine_state = (engine_status.state, engine_status.device)
+        self._mic_stuck = False
         sh.addWidget(self.status_dot)
         self.status_chip = QLabel(strings.format_engine_status(engine_status.state, engine_status.device))
         self.status_chip.setObjectName("statusChip")
@@ -281,8 +283,22 @@ class MainWindow(QMainWindow):
                 self.nav.set_badge(spec.key, spec.badge())
 
     def _on_engine_status_changed(self, state: str, device: str, stack_path: str) -> None:
+        self._engine_state = (state, device)
+        if self._mic_stuck:
+            return  # the red "mic stuck" light wins until the mic answers
         self.status_chip.setText(strings.format_engine_status(state, device))
         self.status_dot.set_state(state)
+
+    def set_mic_stuck(self, stuck: bool) -> None:
+        """Red light + "restart" text while the mic is stuck; the engine status otherwise."""
+        self._mic_stuck = stuck
+        if stuck:
+            self.status_chip.setText(strings.INDICATOR_ERROR_MIC_STUCK)
+            self.status_dot.set_state("error")
+        else:
+            state, device = self._engine_state
+            self.status_chip.setText(strings.format_engine_status(state, device))
+            self.status_dot.set_state(state)
 
     def closeEvent(self, event) -> None:  # noqa: N802 -- Qt override naming
         # Closing the window just hides it: dictation, the notch island and

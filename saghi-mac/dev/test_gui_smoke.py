@@ -92,6 +92,11 @@ check(any(a.text() == strings.TRAY_RESTART for a in ctx.tray.contextMenu().actio
 _sp._mic_test_token = object()
 _sp._on_mic_test_timeout(_sp._mic_test_token)
 check(_sp.mic_test_result.text() == strings.MIC_TEST_STUCK and _sp.mic_test_btn.isEnabled(), "mic test that never answers shows red 'restart' and frees the button")
+_win = ctx.main_window
+ctx.dictation.status_changed.emit("error", strings.INDICATOR_ERROR_MIC_STUCK)
+check(_win.status_dot._color.name().upper() == "#FF3B30" and _win.status_chip.text() == strings.INDICATOR_ERROR_MIC_STUCK, "window light turns red with 'restart' when the mic is stuck")
+ctx.dictation.status_changed.emit("ready", "")
+check(_win.status_dot._color.name().upper() != "#FF3B30", "window light leaves red once the mic is fine")
 check(ctx.engine_status.state == "cold", "engine status starts cold (model not loaded at startup)")
 check(ctx.engine.is_loaded is False, "engine.is_loaded is False at startup (never loads eagerly)")
 nav = ctx.main_window.nav

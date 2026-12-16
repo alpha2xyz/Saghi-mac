@@ -468,6 +468,12 @@ class DictationController(QObject):
         if self._busy:
             logger.debug("hold_started ignored -- a dictation is already in progress")
             return
+        if self._stuck_token is not None:
+            # The last open never answered and still holds the audio driver:
+            # a second open would hang too (and could leave a stream live).
+            logger.info("hold_started ignored -- the microphone is still stuck")
+            self._show_error(strings.INDICATOR_ERROR_MIC_STUCK, hide_ms=6000)
+            return
         self._busy = True
         self._press_time = time.monotonic()
         self._latched = False
@@ -558,8 +564,6 @@ class DictationController(QObject):
 
     def _finish_start(self, error) -> None:
         settings = self._settings_manager.current
-        if error is None and self._stuck_token is not None:
-            self._stuck_token = None  # a later open worked: the mic is fine again
         if error is not None:
             logger.warning("Could not start recording: %s", error)
             if settings.sound_feedback:
