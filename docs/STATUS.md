@@ -10,7 +10,7 @@ Newest first. Every session adds an entry before it ends.
 - Fix: a mic open that has not answered in 6 s is given up. Status turns error (red) with "restart Saghi" in the menu bar and in the window's light (that light used to follow only the model, so it stayed green). Presses while stuck open nothing and repeat the message. A late answer is closed, not left recording.
 - New: "restart Saghi" in Settings (next to quit) and in the menu-bar menu; "test microphone" button in Settings (records 2 s, says ok / silent / stuck).
 - Menu-bar icon: it is there (waveform glyph, right of the notch); the owner did not recognise it. Open question: use the Saghi logo instead.
-- Tests: new section 8 fails on main, passes here. mic_devices, status_ui, tap_toggle, home_page, gui_smoke, hotkey_custom, new_options, sidebar_fold, ui_redesign pass (installed app's Python). Not installed, not released.
+- Merged as PR 33 (CI green) and installed on the owner's Mac as 0.4.0.5 with install_local.sh; branch deleted. Tests: new section 8 fails on old main, passes here. mic_devices, status_ui, tap_toggle, home_page, gui_smoke, hotkey_custom, new_options, sidebar_fold, ui_redesign pass (installed app's Python). Not released.
 
 ## 2026-12-09 - v0.4.0 released and installed; Mac test script fixed (branch `fix/mac-session-gguf`)
 - v0.4.0 (Transcribe 2.0) published and installed on the owner's Mac with the release installer. Mac tests: 42 of 43 pass; `test_gui_apiserver.py` fails only because the installed Saghi already holds the API port (401 from the real app), not a release bug. 60 s of Arabic audio transcribed in 6.4 s.
