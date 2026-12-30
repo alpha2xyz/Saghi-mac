@@ -43,7 +43,7 @@ SETTLE_S = 2.0          # how long a field may take to show what was typed
 START_TRIES = 3         # looks at the field before giving up on live typing
 _CHUNK_UNITS = 20       # a key event carries at most this many UTF-16 units
 _SECURE = "AXSecureTextField"
-_TEXT_ROLES = ("AXTextArea", "AXTextField", "AXComboBox", "AXSearchField")
+_TEXT_ROLES = ("AXTextArea", "AXTextField", "AXComboBox")
 
 # Outcomes of LiveTyper.finish()
 DONE = "done"          # the field holds the final text
@@ -276,7 +276,8 @@ class AXField:
         err, pid = AXUIElementGetPid(element, None)
         if err != 0 or pid == os.getpid():
             return None
-        if _attr(element, "AXRole") not in _TEXT_ROLES or _attr(element, "AXSubrole") == _SECURE:
+        role, subrole = _attr(element, "AXRole"), _attr(element, "AXSubrole")
+        if subrole == _SECURE or (role not in _TEXT_ROLES and subrole != "AXSearchField"):
             return None
         value = _attr(element, "AXSelectedTextRange")
         if value is None:
