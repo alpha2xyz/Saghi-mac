@@ -2,6 +2,15 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-31 - Typeless trial: what to take (branch `docs/typeless-comparison`, docs only)
+**Area:** `docs/TYPELESS_COMPARISON.md` only. No app change, nothing installed.
+
+- Tried Typeless 2.18.0 hands-on. It is a cloud service (its own page says so); its models are not disclosed. Its strength is layout: lists, self-corrections, message structure.
+- Local Gemma 26B can do the same layout in about 1.4 s, but changed something it should not in 7 of 20 past dictations, so it fits a separate "tidy" shortcut, not every dictation.
+- **Mic hang:** 4 hangs in 489 recordings before live typing, 4 in 29 with it, 0 in 20 after it was turned off. Do not merge `feat/live-typing` before this is understood.
+- One ranked list replaces the separate Hex list. Next: the owner picks; suggested order is mic hang, Fn key, tidy on request.
+- Deleted: nothing in the repo; test clips were in the session scratch folder only.
+
 ## 2026-12-16 - Stuck mic: red light + give up, restart button, mic test (branch `fix/mic-hang-restart-tray`)
 **Area:** `saghi/ui/dictation.py`, `settings_page.py`, `tray.py`, `app.py`, `mainwindow.py`, `strings.py`; tests `dev/test_mic_devices.py` (section 8), `dev/test_gui_smoke.py`.
 
