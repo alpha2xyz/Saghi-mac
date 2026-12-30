@@ -413,6 +413,11 @@ class SettingsPage(QWidget):
         self.autopaste_check.toggled.connect(lambda v: self._sm.update(autopaste=v))
         dictation.add_row(strings.SETTINGS_AUTOPASTE_LABEL, self.autopaste_check, strings.SETTINGS_AUTOPASTE_HINT)
 
+        self.live_typing_check = widgets.ToggleSwitch()
+        self.live_typing_check.setChecked(s.live_typing)
+        self.live_typing_check.toggled.connect(lambda v: self._sm.update(live_typing=v))
+        dictation.add_row(strings.SETTINGS_LIVE_TYPING_LABEL, self.live_typing_check, strings.SETTINGS_LIVE_TYPING_HINT)
+
         self.save_rec_check = widgets.ToggleSwitch()
         self.save_rec_check.setChecked(s.save_recordings)
         self.save_rec_check.toggled.connect(lambda v: self._sm.update(save_recordings=v))

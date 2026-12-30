@@ -72,7 +72,7 @@ import numpy as np
 import soundfile as sf
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
-from .. import history, openrouter, paste, paste_probe, paths
+from .. import history, livetype, openrouter, paste, paste_probe, paths
 from ..cleanup import finish_dictation
 from ..hotkey import HotkeyListener
 from ..recorder import Recorder, is_builtin_name, is_silent
@@ -196,6 +196,8 @@ class DictationController(QObject):
     _escape_raw = Signal()
     # (token, error or None) from the mic-open helper thread, see MIC_OPEN_WAIT_S.
     _mic_open_done = Signal(object, object)
+    # (result or None, outcome) once live typing has corrected its text (livetype.py).
+    _live_finished = Signal(object, str)
 
     # (state, message): state is one of disabled / recording / processing /
     # error / loading / ready; message is only non-empty for "error".
@@ -229,6 +231,7 @@ class DictationController(QObject):
         self._cancelled_raw.connect(self._on_cancelled)
         self._escape_raw.connect(self._on_cancelled)  # Esc = discard, held or latched
         self._mic_open_done.connect(self._on_mic_opened)
+        self._live_finished.connect(self._on_live_finished)
         engine_status.status_changed.connect(self._on_engine_status_changed)
 
         self._enabled = True
@@ -239,6 +242,8 @@ class DictationController(QObject):
         self._busy = False
         self._recording_active = False
         self._pending_audio: Optional[np.ndarray] = None
+        # Live typing of the current recording; None whenever the switch is off.
+        self._live: Optional[livetype.LiveSession] = None
         self._worker: Optional[_TranscribeWorker] = None
         self._stopped = False
         # Slow mic open in progress (see MIC_OPEN_WAIT_S): the token of the
@@ -302,6 +307,7 @@ class DictationController(QObject):
         self._hotkey.stop()
         self._cancel_requested = True  # a slow mic open still pending closes itself
         self._latched = False
+        self._drop_live()
         if self._recording_active:
             self._recording_active = False
             self.recorder.cancel()
@@ -342,6 +348,8 @@ class DictationController(QObject):
         else:
             self._hotkey.stop()
             self._latched = False
+            if self._recording_active:
+                self._drop_live()
             if self._open_token is not None:
                 self._cancel_requested = True
                 self.indicator.hide_indicator()
@@ -582,6 +590,48 @@ class DictationController(QObject):
             self.indicator.set_style(settings.waveform_style)
             self.indicator.set_color(settings.waveform_color)
             self.indicator.show_recording(self.recorder.level)
+        if settings.live_typing and settings.autopaste:
+            self._start_live(settings)
+
+    # ---- live typing (settings.live_typing, see livetype.py) ----------------
+
+    def _start_live(self, settings) -> None:
+        engine, language, level = self._engine, settings.language, settings.cleanup_level
+
+        def transcribe(audio: np.ndarray) -> str:
+            return engine.transcribe_array(audio, 16000, language=language, cleanup_level=level).text or ""
+
+        self._live = livetype.LiveSession(self.recorder, transcribe)
+        self._live.start()
+
+    def _drop_live(self) -> None:
+        """Stop typing and leave the field as it is."""
+        if self._live is not None:
+            self._live.stop()
+            self._live = None
+
+    def _finish_live(self, final_text: str, result) -> None:
+        """Correct the typed text on a helper thread; _on_live_finished gets the outcome."""
+        live, self._live = self._live, None
+        threading.Thread(
+            target=lambda: self._live_finished.emit(result, live.finish(final_text)),
+            name="saghi-live-finish", daemon=True,
+        ).start()
+
+    def _on_live_finished(self, result, outcome: str) -> None:
+        if self._stopped:
+            return
+        if result is None:  # cancelled, or nothing was said
+            self._pending_audio = None
+            if self.indicator.state == "processing":
+                self.indicator.hide_indicator()
+            self._busy = False
+            return
+        if outcome == livetype.UNUSED:
+            self._paste_final(finish_dictation(result.text))
+        self._save_result(result)
+        if outcome == livetype.DETACHED:
+            self._show_error(strings.INDICATOR_LIVE_DETACHED, hide_ms=4000)
 
     def _on_hold_ended(self) -> None:
         if self._ignore_release:
@@ -604,6 +654,8 @@ class DictationController(QObject):
         if not self._recording_active:
             return
         self._recording_active = False
+        if self._live is not None:
+            self._live.stop()
 
         audio = self.recorder.stop()
         duration_s = (len(audio) / 16000.0) if audio.size else 0.0
@@ -615,11 +667,13 @@ class DictationController(QObject):
                 "Discarding recording shorter than %.1fs (accidental tap, %.2fs captured)",
                 MIN_RECORDING_S, duration_s,
             )
+            self._drop_live()
             self.indicator.hide_indicator()
             self._busy = False
             return
 
         if is_silent(audio):
+            self._drop_live()
             # Bit-exact silence. From the Mac's own mic it is a missing
             # Microphone permission. From another mic chosen in Settings it
             # is that device (a muted headset): name it and go back to the
@@ -685,6 +739,9 @@ class DictationController(QObject):
         self.recorder.cancel()
         self._pending_audio = None
         self._discarded_feedback()
+        if self._live is not None:
+            self._finish_live("", None)  # takes back what it typed, then frees the hotkey
+            return
         self._busy = False
 
     def _discarded_feedback(self) -> None:
@@ -705,12 +762,24 @@ class DictationController(QObject):
             # clipboard and send a stray Cmd+V, and history would get a
             # blank row, so just go back to idle.
             logger.info("Nothing to paste after cleanup (raw text: %r) -- skipped", (result.raw_text or "")[:80])
+            if self._live is not None:
+                self._finish_live("", None)
+                return
             self._pending_audio = None
             self.indicator.hide_indicator()
             self._busy = False
             return
 
         final_text = finish_dictation(result.text)
+        if self._live is not None:
+            paste.set_clipboard(final_text)  # as always: the full text is never only in the field
+            self._finish_live(final_text, result)
+            return
+        self._paste_final(final_text)
+        self._save_result(result)
+
+    def _paste_final(self, final_text: str) -> None:
+        settings = self._settings_manager.current
         paste_result = paste.paste_text(final_text, autopaste=settings.autopaste)
         if settings.autopaste and not paste_result.pasted:
             logger.info(
@@ -720,6 +789,8 @@ class DictationController(QObject):
         elif settings.autopaste:
             paste_probe.probe(final_text)  # log-only trial, docs/PASTE_LEARNING.md step 0
 
+    def _save_result(self, result) -> None:
+        settings = self._settings_manager.current
         try:
             history.add_entry(
                 source="dictation",
@@ -746,6 +817,7 @@ class DictationController(QObject):
         logger.error("Dictation transcription failed: %s", message)
         if self._stopped:
             return
+        self._drop_live()
         if not self._engine.is_loaded:
             # The model never finished loading (missing/corrupt/out of
             # memory): drop the "loading" state, or the pill and menu-bar

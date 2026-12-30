@@ -316,6 +316,19 @@ class Recorder:
                 return np.zeros(0, dtype=np.float32)
             return np.concatenate(self._full_chunks)
 
+    def read_since(self, chunk: int) -> "tuple[np.ndarray, int]":
+        """What was captured from `chunk` on, at 16 kHz, and where to continue (live typing only)."""
+        with self._lock:
+            part, rate = self._full_chunks[chunk:], self._stream_samplerate
+        if not part:
+            return np.zeros(0, dtype=np.float32), chunk
+        raw = np.concatenate(part)
+        if rate != TARGET_SAMPLE_RATE:
+            import soxr
+
+            raw = soxr.resample(raw, rate, TARGET_SAMPLE_RATE).astype(np.float32, copy=False)
+        return raw, chunk + len(part)
+
     def stop(self) -> np.ndarray:
         """
         Stop capture and return the whole recording, resampled/downmixed to
