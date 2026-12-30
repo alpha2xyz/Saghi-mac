@@ -67,13 +67,14 @@ def typer(field):
 w = StableWords()
 check(w.feed("السلام عليكم كيف") == "", "first run types nothing (no second opinion yet)")
 check(w.feed("السلام عليكم كيف حالك اليوم") == "السلام عليكم كيف", "words two runs agree on are typed")
-check(w.feed("السلام عليكم كيف حالك يا") == "", "the last two words are held back")
-check(w.feed("السلام عليكم كيف حالك يا صديقي العزيز") == "حالك يا", "then they are typed, once")
-check(" ".join(w.sent) == "السلام عليكم كيف حالك يا", "nothing is typed twice")
-w = StableWords(); w.feed("one two three four five"); w.feed("one two three four five")
+check(w.feed("السلام عليكم كيف حالك") == "", "the last word is held back")
+check(w.feed("السلام عليكم كيف حالك يا صديقي العزيز") == "حالك", "then it is typed, once")
+w.feed("السلام عليكم كيف حالك يا صديقي العزيز")
+check(" ".join(w.sent) == "السلام عليكم كيف حالك يا صديقي", "nothing is typed twice")
+w = StableWords(); w.feed("one two three four"); w.feed("one two three four")
 w.feed("won two three four five six seven")
-check(w.feed("won two three four five six seven") == "four five", "an older word that changes does not repeat or skip words")
-w = StableWords(); w.feed("a b c d e"); w.feed("a b c d e"); w.feed("x y z q r s t")
+check(w.feed("won two three four five six seven") == "four five six", "an older word that changes does not repeat or skip words")
+w = StableWords(); w.feed("a b c d"); w.feed("a b c d"); w.feed("x y z q r s t")
 check(w.feed("x y z q r s t") == "", "a completely different text types nothing until the end")
 
 check(common_words("one two", "one two. ") == "one two", "a full stop is added without deleting")
@@ -89,6 +90,21 @@ check(t.finish("السلام عليكم يا تست. ") == DONE and f.value == "
       "the end correction changes only Saghi's words")
 f = Field("قبل ", nbsp=True); t = typer(f); t.append("one two")
 check(t.finish("one two ") == DONE and f.value == "قبل one two ", "a web field's no-break space is accepted")
+
+
+class Safari(Field):
+    """Does not count a space at the very end."""
+
+    def caret(self):
+        hidden = self.value.endswith(" ") and self.pos == units(self.value)
+        return Caret(self.where, self.pos - hidden, self.sel)
+
+    def text(self, pos, n):
+        return Field.text(self, pos, n) if pos + n <= units(self.value.rstrip(" ")) else None
+
+
+f = Safari("take one. "); t = typer(f); t.append("one two"); t.append("three")
+check(t.finish("one too three. ") == DONE and f.value == "take one. one too three. ", "Safari's hidden last space: a second dictation works")
 f = Field("👍🏼 "); t = typer(f); t.append("one 👍 two three")
 check(t.finish("one 👍 to. ") == DONE and f.value == "👍🏼 one 👍 to. ", "emoji positions are counted right")
 f = Field("mine "); t = typer(f); t.append("one two")
@@ -213,9 +229,24 @@ def take(end, live=True, during=None):
 
 
 typed = take("stop")
-check(typed.startswith("mine one two three for") and not c._busy, "words appear before he stops")
+check(typed.startswith("mine one two three for five") and not c._busy, "words appear before he stops")
 check(field.value == "mine one two three four. five. ", "at the end the field holds the normal final text")
 check(not pasted and clips == ["one two three four. five. "] and saved == [engine.final], "no second paste; clipboard and history have it all")
+fails = [2]
+real = Engine.transcribe_array
+
+
+def flaky(self, audio, sr, **kw):
+    if fails[0] and len(audio) != 32001:
+        fails[0] -= 1
+        raise RuntimeError("output truncated")
+    return real(self, audio, sr, **kw)
+
+
+Engine.transcribe_array = flaky
+typed = take("stop")
+Engine.transcribe_array = real
+check(typed.startswith("mine one") and field.value == "mine one two three four. five. ", "one failed run does not end live typing")
 take("stop", during=lambda: setattr(field, "where", "other"))
 check(not pasted and clips == ["one two three four. five. "] and saved == [engine.final] and errors == [strings.INDICATOR_LIVE_DETACHED],
       "window changed: full text kept in clipboard and history, and he is told")

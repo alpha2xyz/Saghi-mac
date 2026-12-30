@@ -37,7 +37,7 @@ import numpy as np
 
 logger = logging.getLogger("saghi.livetype")
 
-HOLD_BACK_WORDS = 2     # the newest words still change: wait for one more run
+HOLD_BACK_WORDS = 1     # the newest word may be cut in half: wait for one more run
 TICK_S = 0.15
 SETTLE_S = 2.0          # how long a field may take to show what was typed
 START_TRIES = 3         # looks at the field before giving up on live typing
@@ -138,6 +138,8 @@ class LiveTyper:
         if not self.typed:
             words = self._waiting = f"{self._waiting} {words}".strip()
             caret = self._field.caret()
+            if caret is None:
+                logger.info("Live typing: no usable field yet (%s)", getattr(self._field, "seen", "-"))
             if caret is None and self._tries < START_TRIES:
                 self._tries += 1  # an app may need a moment before it answers
                 return True
@@ -171,26 +173,38 @@ class LiveTyper:
     def _in_place(self) -> bool:
         """The cursor stands right after Saghi's own text, in the same field."""
         caret = self._field.caret()
-        n = units(self.typed)
-        return (
-            caret is not None and caret.where == self._where and not caret.selected
-            and caret.pos == self._start + n and _same(self._field.text(self._start, n), self.typed)
-        )
+        if caret is None or caret.where != self._where or caret.selected:
+            return False
+        # Safari-type fields do not count a space at the very end of the text.
+        shown = self.typed.rstrip(" ")
+        for text in dict.fromkeys((self.typed, shown)):
+            n = units(text)
+            if caret.pos == self._start + n and _same(self._field.text(self._start, n), text):
+                return True
+        return False
+
+    def _found_hidden_space(self) -> bool:
+        """The space before the cursor was not counted until Saghi typed after it."""
+        self._start += 1
+        if self._in_place() and _same(self._field.text(self._start - 1, 1), " "):
+            return True
+        self._start -= 1
+        return False
 
     def _type(self, text: str) -> bool:
         first = not self.typed
         self._field.insert(text)
         self.typed += text
-        if self._wait_in_place():
+        if self._wait_in_place(first):
             return True
         caret = self._field.caret() if first else None
         if caret is not None and caret == Caret(self._where, self._start, 0) and not _same(self._field.text(self._start, units(text)), text):
             self.typed = ""  # the field ignored the keys: nothing to correct, paste as usual
         return False
 
-    def _wait_in_place(self) -> bool:
+    def _wait_in_place(self, first: bool = False) -> bool:
         waited = 0.0
-        while not self._in_place():
+        while not (self._in_place() or (first and self._found_hidden_space())):
             if waited >= self._settle_s:
                 return self._let_go("the field did not take the text as typed")
             self._sleep(0.02)
@@ -235,12 +249,14 @@ class AXField:
         self._element = None
         self._pid = 0
         self.app = "-"
+        self.seen = "-"  # app and role of the last field, for the log (never its text)
 
     def _focused(self):
         from AppKit import NSWorkspace
         from ApplicationServices import (
             AXUIElementCreateApplication,
             AXUIElementCreateSystemWide,
+            AXUIElementSetAttributeValue,
             AXUIElementSetMessagingTimeout,
         )
 
@@ -255,11 +271,14 @@ class AXField:
                 app = AXUIElementCreateApplication(front.processIdentifier())
                 AXUIElementSetMessagingTimeout(app, 0.5)
                 element = _attr(app, "AXFocusedUIElement")
+                if element is None:
+                    self.app = self._bundle_id(front.processIdentifier())
+                    # Chromium and Electron apps show their fields only after this
+                    # request; the next look, a second later, can then find them.
+                    AXUIElementSetAttributeValue(app, "AXManualAccessibility", True)
         return element
 
     def caret(self) -> Optional[Caret]:
-        import os
-
         from ApplicationServices import (
             AXUIElementGetPid,
             AXUIElementSetMessagingTimeout,
@@ -271,12 +290,17 @@ class AXField:
 
         element = self._focused()
         if element is None:
+            self.seen = f"no focused field, front app={self.app}"
             return None
         AXUIElementSetMessagingTimeout(element, 0.5)
         err, pid = AXUIElementGetPid(element, None)
-        if err != 0 or pid == os.getpid():
+        if err != 0:
             return None
+        if pid != self._pid:
+            self._pid = pid
+            self.app = self._bundle_id(pid)
         role, subrole = _attr(element, "AXRole"), _attr(element, "AXSubrole")
+        self.seen = f"app={self.app} role={role} subrole={subrole}"
         if subrole == _SECURE or (role not in _TEXT_ROLES and subrole != "AXSearchField"):
             return None
         value = _attr(element, "AXSelectedTextRange")
@@ -285,9 +309,6 @@ class AXField:
         ok, rng = AXValueGetValue(value, kAXValueCFRangeType, None)
         if not ok:
             return None
-        if pid != self._pid:
-            self._pid = pid
-            self.app = self._bundle_id(pid)
         self._element = element
         return Caret(element, int(rng[0]), int(rng[1]))
 
@@ -393,7 +414,11 @@ class LiveSession:
                 if new.size:
                     audio = np.concatenate([audio, new])
                 before = self._live.runs
-                text = self._live.update(audio)
+                try:
+                    text = self._live.update(audio)
+                except Exception as exc:  # noqa: BLE001 -- noise can make one run fail; the next may be fine
+                    logger.warning("Live typing: one run failed, going on (%s)", exc)
+                    continue
                 if self._live.runs == before or self._stop.is_set():
                     continue
                 self.typer.append(self._words.feed(text))

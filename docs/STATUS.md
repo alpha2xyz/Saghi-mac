@@ -13,7 +13,8 @@ Newest first. Every session adds an entry before it ends.
 - Streaming models were not used: the engine transcribes a short take in about 0.3 s, so repeating it is enough.
 - `dev/install_branch.sh <commit>` installs a local commit after the owner's yes and keeps the replaced version; `--undo` puts it back. `install_local.sh` (origin/main only) is unchanged; run it after the merge.
 - Installed on the owner's Mac as 0.4.0.5.1 (signature valid, same signing requirement). 42 Mac tests pass; `test_gui_apiserver.py` (port held by the installed app) and `test_e2e_dictation.py` (opens the mic) were not run. Real apps, with synthetic speech: Notes, WhatsApp, TextEdit, a Chromium page (textarea, contenteditable, ProseMirror editor). 31 saved takes: final text identical.
-- Not tried: the Claude desktop app, and the real key + mic + voice in the installed app.
+- First real use: worked in the Claude desktop app, not elsewhere. Fixed after it: Saghi's own fields were refused; one failed engine run (noise) ended live typing; apps that report no focused field are now asked to show it (`AXManualAccessibility`); Safari-type fields that do not count a trailing space; one word is held back instead of two. The log now names the app when no field is found.
+- Not tried yet: the fixed build in the owner's own Safari and Chrome.
 - `dev/test_paste_unit.py` used to post a real Cmd+V into the app in front; it no longer does.
 
 ## 2026-12-16 - Stuck mic: red light + give up, restart button, mic test (branch `fix/mic-hang-restart-tray`)
