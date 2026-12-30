@@ -40,13 +40,13 @@ The owner reported on 2026-12-30 that the mic drops often since the last change.
 | 2026-12-30, from the first live-typing use to the last hang | 29 | 4 |
 | After that, with live typing off | 20 | 0 |
 
-This is a strong link, not a proven cause, and the last row is a small sample. **Do not merge `feat/live-typing` until the hang is understood.**
+**Cause found (2026-12-31, PR 34):** a lock-order deadlock between PortAudio and CoreAudio when a recording stops. It also happens on `main` without live typing (one process got stuck after 101 cycles), so live typing is not required for it. Why that evening was worse is still unexplained. The fixed recorder did 455 real recordings with none stuck. `feat/live-typing` should be rebased on the fix and watched before it is merged.
 
 ## One ranked list
 
 | # | Item | From | Size | Risk | Notes |
 |---|---|---|---|---|---|
-| 0 | Find the mic hang | owner's note | M | - | Before any feature |
+| 0 | Mic hang | owner's note | M | Low | Fixed in PR 34, waiting for the owner's yes |
 | 1 | Fn alone as the shortcut | Typeless | S | Low | `hotkey_spec.py` bans vk 63 today, and pynput has no Fn flag, so every Fn event looks like a release. Needs handling in our own listener subclass. Untested: start with a press test on the owner's Mac. macOS has its own action on this key ("Press Globe key to"), which should be set to do nothing |
 | 2 | Tidy on request (second shortcut): lists, self-corrections, message layout | Typeless | M | Medium | Local 26B; plain dictation stays untouched; original kept in History. Reopens work the owner set aside on 2026-12-30 |
 | 3 | Transcribe again from the saved recording | Typeless | S | Low | Saghi already keeps the audio when "save recordings" is on; History has no button |
@@ -55,5 +55,29 @@ This is a strong link, not a proven cause, and the last row is a small sample. *
 | 6 | Learn from fixes after paste | Typeless, `PASTE_LEARNING.md` | M | Medium | Step 0 data is in: the pasted text was readable in 448 of 661 pastes (68%) |
 | 7 | Edit selected text by voice | Typeless | L | Medium | After 2, same model |
 | 8 | Translate by voice | Typeless | M | Low | After 2, same model |
+| 9 | Learn the owner's writing style, on this Mac only | Typeless, asked for by the owner 2026-12-31 | L | Medium | After 2 and 6, see below |
+| 10 | Design ideas | Typeless, asked for by the owner 2026-12-31 | S to M | Low | See below |
 
-Left out: cloud processing (breaks Saghi's promise), web answers, tone profiles that learn from the user's writing, mobile apps.
+Left out: cloud processing (breaks Saghi's promise), web answers, mobile apps.
+
+## Learning the writing style (item 9)
+Typeless says it "learns your unique writing style and tone and adapts how your dictation is phrased", and shows it as a wheel with a percentage. On the owner's account it still reads 0%, "Not Enough Data", so **its effect was not seen**. How it learns is not disclosed.
+
+A local version for Saghi, in this order:
+1. Collect: what the owner changes after a paste (item 6), and the texts already in History.
+2. Use: a few of the owner's own final sentences go to the local model as examples when they press "tidy" (item 2). No training. Plain dictation stays untouched.
+3. Show: a page saying what was learned, with a delete button for each line, and a progress wheel fed by real counts only.
+
+Risk: the 26B model already changed the meaning in some of the 20 tests; style examples could make it rephrase more. It needs its own test on past dictations first.
+
+## Design ideas (item 10)
+From the owner's screenshots, next to Saghi's current window:
+
+| Typeless | Saghi today | Suggestion |
+|---|---|---|
+| Recording pill has a cancel and a confirm button around the wave | Wave only; cancel is the Esc key | Take it, for the mouse |
+| Home lists each action with its key caps, name and one-line result | Same idea, two rows | Keep; add a row for each new action (tidy, translate) |
+| Home has cards for common apps (mail, chat, documents) | Empty space below the shortcuts | Fill it with the last dictations and a copy button; more useful than cards |
+| Personalization wheel that fills up | No such page | Take it with item 9, not before |
+| Upgrade, referral and ad boxes on Home | None | Leave out |
+
