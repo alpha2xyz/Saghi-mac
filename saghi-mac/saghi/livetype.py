@@ -40,6 +40,7 @@ logger = logging.getLogger("saghi.livetype")
 HOLD_BACK_WORDS = 2     # the newest words still change: wait for one more run
 TICK_S = 0.15
 SETTLE_S = 2.0          # how long a field may take to show what was typed
+START_TRIES = 3         # looks at the field before giving up on live typing
 _CHUNK_UNITS = 20       # a key event carries at most this many UTF-16 units
 _SECURE = "AXSecureTextField"
 _TEXT_ROLES = ("AXTextArea", "AXTextField", "AXComboBox", "AXSearchField")
@@ -125,6 +126,8 @@ class LiveTyper:
         self._sleep = sleep
         self._where: object = None
         self._start = 0
+        self._waiting = ""
+        self._tries = 0
         self.typed = ""
         self.active = True
 
@@ -133,7 +136,11 @@ class LiveTyper:
         if not self.active or not words:
             return self.active
         if not self.typed:
+            words = self._waiting = f"{self._waiting} {words}".strip()
             caret = self._field.caret()
+            if caret is None and self._tries < START_TRIES:
+                self._tries += 1  # an app may need a moment before it answers
+                return True
             if caret is None or caret.selected:
                 return self._let_go("field not usable for live typing")
             self._where, self._start = caret.where, caret.pos
@@ -230,13 +237,25 @@ class AXField:
         self.app = "-"
 
     def _focused(self):
-        from ApplicationServices import AXUIElementCreateSystemWide, AXUIElementSetMessagingTimeout
+        from AppKit import NSWorkspace
+        from ApplicationServices import (
+            AXUIElementCreateApplication,
+            AXUIElementCreateSystemWide,
+            AXUIElementSetMessagingTimeout,
+        )
 
         from .paste_probe import _attr
 
         system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.5)
-        return _attr(system, "AXFocusedUIElement")
+        element = _attr(system, "AXFocusedUIElement")
+        if element is None:  # some apps answer only when asked directly
+            front = NSWorkspace.sharedWorkspace().frontmostApplication()
+            if front is not None:
+                app = AXUIElementCreateApplication(front.processIdentifier())
+                AXUIElementSetMessagingTimeout(app, 0.5)
+                element = _attr(app, "AXFocusedUIElement")
+        return element
 
     def caret(self) -> Optional[Caret]:
         import os

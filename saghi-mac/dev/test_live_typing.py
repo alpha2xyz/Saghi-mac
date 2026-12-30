@@ -110,7 +110,10 @@ for name, change in {
     check(out == DETACHED and f.value == seen and len(f.inserted) == n, f"{name}: nothing more typed or deleted")
 
 f = Field("mine ", usable=False); t = typer(f)
-check(not t.append("one") and t.finish("one") == UNUSED and not f.inserted, "unreadable field: normal paste")
+gave_up = [not t.append("one") for _ in range(5)]
+check(gave_up[-1] and t.finish("one") == UNUSED and not f.inserted, "unreadable field: normal paste")
+f = Field("mine ", usable=False); t = typer(f); t.append("one"); f.usable = True; t.append("two")
+check(t.finish("one two") == DONE and f.value == "mine one two", "a field that answers a moment later loses no words")
 f = Field("mine"); f.pos, f.sel = 0, 4; t = typer(f)
 check(not t.append("one") and t.finish("one") == UNUSED and f.value == "mine", "selected text is never typed over")
 f = Field("mine ", deaf=True); t = typer(f)
