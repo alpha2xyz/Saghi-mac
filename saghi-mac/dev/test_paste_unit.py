@@ -56,18 +56,9 @@ check(result_no_autopaste.clipboard_set is True, "paste_text(autopaste=False) st
 check(result_no_autopaste.pasted is False, "paste_text(autopaste=False) never attempts to post a paste event")
 check(paste.read_clipboard() == "hello بدون لصق", "clipboard content matches what paste_text(autopaste=False) set")
 
+# Never a real Cmd+V here: it lands in whatever app the owner has in front.
+paste._post_cmd_v = lambda: True
 result_autopaste = paste.paste_text("hello مع محاولة لصق", autopaste=True)
 check(result_autopaste.clipboard_set is True, "paste_text(autopaste=True) sets the clipboard")
 check(isinstance(result_autopaste.pasted, bool), "paste_text(autopaste=True).pasted is a plain bool (never raises)")
-print(
-    f"  REPORTED (not asserted -- TCC-dependent): CGEventPost call outcome = "
-    f"pasted={result_autopaste.pasted} "
-    f"({'CGEvent calls completed without raising' if result_autopaste.pasted else 'CGEvent post raised, or an earlier step failed'})"
-)
-print(
-    "  Note: pasted=True only proves the CGEvent calls didn't raise, NOT that any app actually "
-    "received the paste -- that requires the Accessibility grant and is not observable from this "
-    "process. Verify by hand on a real Mac."
-)
-
 print(f"\nALL PASSED ({_checks} checks)")
