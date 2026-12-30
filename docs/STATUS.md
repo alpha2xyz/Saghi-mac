@@ -2,6 +2,17 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-30 - Live typing at the cursor (branch `feat/live-typing`, local only: NOT pushed, NOT released)
+**Area:** `saghi/livetype.py` and `saghi/livetext.py` (new), `ui/dictation.py`, `recorder.py` (`read_since`), `settings.py` (`live_typing`), `ui/settings_page.py`, `ui/strings.py`, `dev/install_branch.sh` (new); test `dev/test_live_typing.py`.
+
+- New switch in Settings, off by default. On: the words two engine runs in a row agree on (minus the newest two) are typed at the cursor while the user talks, same key as always. Off: one paste at the end; the live code never runs.
+- The final text is still the normal transcription of the whole recording. At the end only the part of Saghi's own text that differs is selected, read back and typed over. The full text is always on the clipboard and in the history.
+- Method: key events with Unicode text sent to the target process (`CGEventPostToPid`), so they cannot land in another app and the hotkey listener never sees them. Focus, cursor and own text are read through Accessibility before every step; anything unexpected ends live typing for that take.
+- Fallback to the normal paste: password field, unreadable field, selected text, a field that ignores the keys, Saghi's own window, auto-paste off.
+- Learned: Chromium answers the system-wide focus question with error -25204; asking the front app directly works, so `AXField` does both.
+- Streaming models were not used: the engine transcribes a short take in about 0.3 s, so repeating it is enough.
+- `dev/install_branch.sh <commit>` installs a local commit after the owner's yes and keeps the replaced version; `--undo` puts it back. `install_local.sh` (origin/main only) is unchanged; run it after the merge.
+
 ## 2026-12-16 - Stuck mic: red light + give up, restart button, mic test (branch `fix/mic-hang-restart-tray`)
 **Area:** `saghi/ui/dictation.py`, `settings_page.py`, `tray.py`, `app.py`, `mainwindow.py`, `strings.py`; tests `dev/test_mic_devices.py` (section 8), `dev/test_gui_smoke.py`.
 
