@@ -65,7 +65,7 @@ class FakeSD(types.ModuleType):
         fake = self
 
         class InputStream:
-            def __init__(self, samplerate, channels, dtype, device, callback):
+            def __init__(self, samplerate, channels, dtype, device, callback, finished_callback=None):
                 self.device = device
                 fake.opened_devices.append(device)
 
