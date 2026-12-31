@@ -2,7 +2,7 @@
 
 Newest first. Every session adds an entry before it ends.
 
-## 2026-12-31 - Root cause of the stuck microphone, fixed (branch `fix/mic-stop-deadlock`, NOT merged, NOT installed)
+## 2026-12-31 - Root cause of the stuck microphone, fixed (PR 34, merged and installed as 0.4.0.7)
 **Area:** `saghi/recorder.py`; new `dev/test_mic_stop_deadlock.py`; `dev/test_mic_devices.py` (its fake stream accepts `finished_callback`).
 
 - Cause, from native stacks taken during a hang: a lock-order deadlock between PortAudio and CoreAudio. `Pa_StopStream` -> `AudioOutputUnitStop` holds the AudioUnit lock and waits in `HALC_ProxyIOContext::StopIOProc`; the audio IO thread holds that one and waits for the AudioUnit lock in PortAudio's `startStopCallback` -> `AudioUnitGetProperty`. Neither ever returns, so every later open hangs too.
@@ -10,7 +10,9 @@ Newest first. Every session adds an entry before it ends.
 - Fix: the audio thread ends the stream itself (the callback raises `CallbackStop`), then `stop()`/`close()` run once it has finished. If no callback arrives within 0.5 s (device gone) it falls back to the old way and logs "did not end by itself".
 - Proof on the owner's Mac, built-in mic: 455 recordings through the fixed `Recorder` in three parallel processes, 0 stuck, slowest stop 0.12 s. The new test fails on the old code. Suite with the installed app's Python: 41 of 42 pass; `test_gui_apiserver.py` fails only because the running Saghi holds the API port. `test_paste_unit` and `test_e2e_dictation` not run (they act on the live desktop).
 - Not verified: the fix inside the installed app in daily use, and with mics other than the built-in one. The 6 s give-up and red light from PR 33 stay as the safety net.
-- Next: owner's yes, merge, `install_local.sh --restart`, then watch `saghi.log` for "did not finish" and "did not end by itself". `install_local.sh` installs `main`, so the live-typing trial build now on that Mac is replaced; `feat/live-typing` must be rebased on this.
+- Merged as PR 34 (CI green) and installed on the owner's Mac as 0.4.0.7 with `install_local.sh --restart`; signature verifies, installed code matches `main`. First three dictations after the restart: no hang; one came back empty (5 s, peak 0.12, about the level of the key click alone in other recordings, so probably no speech; that audio is not kept, so not proven).
+- Deleted: branch `fix/mic-stop-deadlock`, local and remote.
+- Next: watch `saghi.log` for "did not finish" and "did not end by itself". The live-typing trial build on that Mac was replaced, so its switch is gone from Settings until `feat/live-typing` is rebased on this and merged.
 
 ## 2026-12-16 - Stuck mic: red light + give up, restart button, mic test (branch `fix/mic-hang-restart-tray`)
 **Area:** `saghi/ui/dictation.py`, `settings_page.py`, `tray.py`, `app.py`, `mainwindow.py`, `strings.py`; tests `dev/test_mic_devices.py` (section 8), `dev/test_gui_smoke.py`.
