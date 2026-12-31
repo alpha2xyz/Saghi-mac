@@ -60,6 +60,7 @@ MAX_DURATION_S = 300.0  # 5 minutes hard cap, see module docstring / _on_audio
 LEVEL_WINDOW_S = 0.5  # how much recent audio level()/waveform reads from
 SILENCE_PEAK_EPS = 1e-6  # see is_silent()
 STOP_TIMEOUT_S = 1.5  # max wait for the stream to stop, see Recorder._stop_stream
+FINISH_WAIT_S = 0.5  # of which: max wait for the audio thread to end the stream itself
 
 
 # Streams currently open across every Recorder. PortAudio can only be
@@ -177,6 +178,8 @@ class Recorder:
 
     def __init__(self) -> None:
         self._stream = None
+        # (stop requested, stream finished) of the current stream, see _stop_stream.
+        self._stream_events: Optional[Tuple[threading.Event, threading.Event]] = None
         self._stream_samplerate = TARGET_SAMPLE_RATE
         self._lock = threading.Lock()
         self._full_chunks: List[np.ndarray] = []
@@ -222,6 +225,10 @@ class Recorder:
         self._recent_chunks = deque()
         self._recent_frames = 0
 
+        # Per stream, not per Recorder: a stuck old stream must never see the
+        # next recording's events.
+        stop_requested, finished = threading.Event(), threading.Event()
+
         def _callback(indata, frames, time_info, status):
             if status:
                 logger.debug("Recorder stream status flags: %s", status)
@@ -231,6 +238,8 @@ class Recorder:
             else:
                 mono = mono.copy()
             self._on_audio(mono)
+            if stop_requested.is_set():
+                raise sd.CallbackStop  # after keeping this block, see _stop_stream
 
         try:
             stream = sd.InputStream(
@@ -239,6 +248,7 @@ class Recorder:
                 dtype="float32",
                 device=device_index,
                 callback=_callback,
+                finished_callback=finished.set,
             )
             stream.start()
             self._stream_samplerate = TARGET_SAMPLE_RATE
@@ -256,7 +266,9 @@ class Recorder:
                     dtype="float32",
                     device=device_index,
                     callback=_callback,
+                    finished_callback=finished.set,
                 )
+                finished.clear()
                 stream.start()
                 self._stream_samplerate = native_rate
             except Exception as exc2:
@@ -265,6 +277,7 @@ class Recorder:
                 raise MicUnavailableError(f"Could not open microphone: {exc2}") from exc2
 
         self._stream = stream
+        self._stream_events = (stop_requested, finished)
         self._recording = True
         logger.info("Recording from %s at %dHz", self.device_name or "the system default microphone", self._stream_samplerate)
 
@@ -346,22 +359,35 @@ class Recorder:
     def _stop_stream(self) -> None:
         """
         Stop and close the stream on a helper thread, waiting at most
-        STOP_TIMEOUT_S. Pa_StopStream can block forever inside CoreAudio
-        (seen in saghi.log: the UI thread stuck in AudioOutputUnitStop
-        waiting on a CoreAudio mutex). The captured audio is already in our
+        STOP_TIMEOUT_S.
+
+        Pa_StopStream on a running stream can deadlock on macOS: it holds the
+        AudioUnit lock and waits for the CoreAudio one, while the audio thread
+        holds that one and waits for the AudioUnit lock (PortAudio's
+        startStopCallback). So the audio thread ends the stream itself: the
+        callback raises CallbackStop, and stop()/close() run once it finished
+        (dev/test_mic_stop_deadlock.py --real shows it on a real mic).
+
+        If the callback no longer runs (device gone), it is stopped the plain
+        way, which can still get stuck. The captured audio is already in our
         buffers, so on a timeout the stuck stream is left to its thread and
         the caller (the UI thread) carries on. The stream stays counted in
         _open_streams until its thread finishes, so refresh_devices() never
         Pa_Terminates under it.
         """
         self._recording = False
-        stream = self._stream
-        self._stream = None
+        stream, events = self._stream, self._stream_events
+        self._stream = self._stream_events = None
         if stream is None:
             return
 
         def _close() -> None:
             global _open_streams
+            if events is not None:
+                stop_requested, finished = events
+                stop_requested.set()
+                if not finished.wait(FINISH_WAIT_S):
+                    logger.warning("The microphone did not end by itself within %.1fs -- stopping it directly", FINISH_WAIT_S)
             try:
                 stream.stop()
                 stream.close()
