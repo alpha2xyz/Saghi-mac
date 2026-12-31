@@ -46,7 +46,7 @@ The owner reported on 2026-12-30 that the mic drops often since the last change.
 
 | # | Item | From | Size | Risk | Notes |
 |---|---|---|---|---|---|
-| 0 | Mic hang | owner's note | M | Low | Fixed in PR 34, waiting for the owner's yes |
+| 0 | Mic hang | owner's note | M | Low | Done: PR 34 merged, installed as 0.4.0.7 on 2026-12-31 |
 | 1 | Fn alone as the shortcut | Typeless | S | Low | `hotkey_spec.py` bans vk 63 today, and pynput has no Fn flag, so every Fn event looks like a release. Needs handling in our own listener subclass. Untested: start with a press test on the owner's Mac. macOS has its own action on this key ("Press Globe key to"), which should be set to do nothing |
 | 2 | Tidy on request (second shortcut): lists, self-corrections, message layout | Typeless | M | Medium | Local 26B; plain dictation stays untouched; original kept in History. Reopens work the owner set aside on 2026-12-30 |
 | 3 | Transcribe again from the saved recording | Typeless | S | Low | Saghi already keeps the audio when "save recordings" is on; History has no button |
@@ -54,11 +54,20 @@ The owner reported on 2026-12-30 that the mic drops often since the last change.
 | 5 | Silence other audio while dictating | Typeless | S | Low | Must restore the volume after a crash or restart |
 | 6 | Learn from fixes after paste | Typeless, `PASTE_LEARNING.md` | M | Medium | Step 0 data is in: the pasted text was readable in 448 of 661 pastes (68%) |
 | 7 | Edit selected text by voice | Typeless | L | Medium | After 2, same model |
-| 8 | Translate by voice | Typeless | M | Low | After 2, same model |
+| 8 | Translate by voice | Typeless | M | Low | Dropped by the owner 2026-12-31 |
 | 9 | Learn the owner's writing style, on this Mac only | Typeless, asked for by the owner 2026-12-31 | L | Medium | After 2 and 6, see below |
 | 10 | Design ideas | Typeless, asked for by the owner 2026-12-31 | S to M | Low | See below |
 
 Left out: cloud processing (breaks Saghi's promise), web answers, mobile apps.
+
+## Proposed build (2026-12-31, waiting for the owner's approval)
+The owner's rule: offline features only, **each with its own switch in Settings**; no translation, no web search. Proposed default: off.
+
+1. **Batch 1, small:** Fn key (1), transcribe again (3), paste last dictation (4), silence other audio (5), cancel/confirm buttons and last dictations on Home (10).
+2. **Batch 2:** live typing from `feat/live-typing`, rebased on the mic fix, plus the owner's note that the live text stops showing after about five sentences; dictionary learns from fixes after paste (6); ready texts (new: say a short name, get a saved text such as a signature or an address).
+3. **Batch 3, needs the large local model:** tidy on request (2), layout by app (new: mail as a message, chat as short lines), edit selected text (7), learn the writing style (9).
+
+Ready texts and layout by app were not in the first list. Ready texts would cover the signature the owner expected; Typeless was not seen adding one.
 
 ## Learning the writing style (item 9)
 Typeless says it "learns your unique writing style and tone and adapts how your dictation is phrased", and shows it as a wheel with a percentage. On the owner's account it still reads 0%, "Not Enough Data", so **its effect was not seen**. How it learns is not disclosed.

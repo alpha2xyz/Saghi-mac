@@ -2,16 +2,6 @@
 
 Newest first. Every session adds an entry before it ends.
 
-<<<<<<< HEAD
-## 2026-12-31 - Typeless trial: what to take (branch `docs/typeless-comparison`, docs only)
-**Area:** `docs/TYPELESS_COMPARISON.md` only. No app change, nothing installed.
-
-- Tried Typeless 2.18.0 hands-on. It is a cloud service (its own page says so); its models are not disclosed. Its strength is layout: lists, self-corrections, message structure.
-- Local Gemma 26B can do the same layout in about 1.4 s, but changed something it should not in 7 of 20 past dictations, so it fits a separate "tidy" shortcut, not every dictation.
-- **Mic hang:** 4 hangs in 489 recordings before live typing, 4 in 29 with it, 0 in 20 after it was turned off. Do not merge `feat/live-typing` before this is understood.
-- One ranked list replaces the separate Hex list. Next: the owner picks; suggested order is mic hang, Fn key, tidy on request.
-- Deleted: nothing in the repo; test clips were in the session scratch folder only.
-=======
 ## 2026-12-31 - Root cause of the stuck microphone, fixed (PR 34, merged and installed as 0.4.0.7)
 **Area:** `saghi/recorder.py`; new `dev/test_mic_stop_deadlock.py`; `dev/test_mic_devices.py` (its fake stream accepts `finished_callback`).
 
@@ -23,7 +13,15 @@ Newest first. Every session adds an entry before it ends.
 - Merged as PR 34 (CI green) and installed on the owner's Mac as 0.4.0.7 with `install_local.sh --restart`; signature verifies, installed code matches `main`. First three dictations after the restart: no hang; one came back empty (5 s, peak 0.12, about the level of the key click alone in other recordings, so probably no speech; that audio is not kept, so not proven).
 - Deleted: branch `fix/mic-stop-deadlock`, local and remote.
 - Next: watch `saghi.log` for "did not finish" and "did not end by itself". The live-typing trial build on that Mac was replaced, so its switch is gone from Settings until `feat/live-typing` is rebased on this and merged.
->>>>>>> origin/main
+
+## 2026-12-31 - Typeless trial: what to take (branch `docs/typeless-comparison`, docs only)
+**Area:** `docs/TYPELESS_COMPARISON.md` only. No app change, nothing installed.
+
+- Tried Typeless 2.18.0 hands-on. It is a cloud service (its own page says so); its models are not disclosed. Its strength is layout: lists, self-corrections, message structure.
+- Local Gemma 26B can do the same layout in about 1.4 s, but changed something it should not in 7 of 20 past dictations, so it fits a separate "tidy" shortcut, not every dictation.
+- **Mic hang:** 4 hangs in 489 recordings before live typing, 4 in 29 with it, 0 in 20 after it was turned off. Cause found and fixed since (PR 34).
+- One ranked list replaces the separate Hex list. The owner's rule: offline features only, one Settings switch each, no translation or web search. Next: his approval of the three batches in the doc.
+- Deleted: nothing in the repo; test clips were in the session scratch folder only.
 
 ## 2026-12-16 - Stuck mic: red light + give up, restart button, mic test (branch `fix/mic-hang-restart-tray`)
 **Area:** `saghi/ui/dictation.py`, `settings_page.py`, `tray.py`, `app.py`, `mainwindow.py`, `strings.py`; tests `dev/test_mic_devices.py` (section 8), `dev/test_gui_smoke.py`.
