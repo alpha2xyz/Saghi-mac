@@ -17,17 +17,22 @@ Schema (one row per completed transcription):
     inference_s    REAL    model inference wall time in seconds
     raw_text       TEXT    pre-cleanup transcript
     text           TEXT    cleaned transcript (the primary result)
-    audio_filename TEXT    original uploaded filename, NULL if unknown
+    audio_filename TEXT    original uploaded filename, NULL if unknown; for
+                           "dictation"/"retry" rows, the saved wav in recordings/
 """
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Iterator, Optional
 
-from .paths import db_path, ensure_dirs
+from .paths import db_path, ensure_dirs, recordings_dir
+
+logger = logging.getLogger("saghi.history")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS history (
@@ -121,6 +126,69 @@ def latest() -> Optional[dict]:
         return _row_to_dict(row) if row else None
 
 
+def get_entry(entry_id: int) -> Optional[dict]:
+    """One history row by id, or None if it is gone."""
+    with _connect() as conn:
+        row = conn.execute("SELECT * FROM history WHERE id = ?", (entry_id,)).fetchone()
+        return _row_to_dict(row) if row else None
+
+
+def recent(limit: int = 3, source: str = "dictation") -> list[dict]:
+    """The newest `limit` rows of one source, newest first."""
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM history WHERE source = ? ORDER BY id DESC LIMIT ?", (source, limit)
+        ).fetchall()
+        return [_row_to_dict(r) for r in rows]
+
+
+# Rows whose audio can be transcribed again: our own recordings. (An "api" or
+# "filejob" row's audio_filename is somebody else's file name.)
+_RECORDED_SOURCES = ("dictation", "retry")
+# Older rows carry no file name: the wav is written right after the row, so it
+# is matched by modification time and length.
+_LEGACY_MAX_DELAY_S = 2.0
+_LEGACY_MAX_LENGTH_DIFF_S = 0.1
+
+
+def recording_for(entry: dict) -> Optional[Path]:
+    """
+    The saved wav behind a dictation, or None. A row that names its file gets
+    that file (inside recordings/ only) or nothing. A row without a name gets
+    the one wav written within 2 s after it with the same length; two
+    candidates mean we cannot tell, so None. Never raises.
+    """
+    if entry.get("source") not in _RECORDED_SOURCES:
+        return None
+    try:
+        folder = recordings_dir()
+        name = entry.get("audio_filename")
+        if name:
+            base = Path(name).name
+            if base in ("", ".", ".."):
+                return None
+            path = folder / base
+            return path if path.is_file() else None
+
+        created = datetime.fromisoformat(entry["created_at"]).timestamp()
+        duration = float(entry.get("duration_s") or 0.0)
+        if duration <= 0 or not folder.is_dir():
+            return None
+        matches = []
+        for path in folder.glob("*.wav"):
+            # Time first: only a candidate is opened to read its length.
+            if not 0.0 <= path.stat().st_mtime - created <= _LEGACY_MAX_DELAY_S:
+                continue
+            import soundfile as sf
+
+            if abs(sf.info(str(path)).duration - duration) <= _LEGACY_MAX_LENGTH_DIFF_S:
+                matches.append(path)
+        return matches[0] if len(matches) == 1 else None
+    except Exception:  # noqa: BLE001 -- no recording is better than a broken page
+        logger.exception("Could not look for the recording of history row %s", entry.get("id"))
+        return None
+
+
 def search(limit: int = 20, query: str = "") -> list[dict]:
     """
     Most recent `limit` entries, optionally filtered by a case-insensitive
@@ -204,12 +272,13 @@ def stats() -> dict:
 
     `spoken_s` sums the stored `duration_s` (audio length). A row with no
     usable duration (<= 0) is estimated as words / 2.3 words per second.
+    "retry" rows are the same speech transcribed again, so they do not count.
     """
     words = 0
     spoken = 0.0
     entries = 0
     with _connect() as conn:
-        for row in conn.execute("SELECT text, duration_s FROM history"):
+        for row in conn.execute("SELECT text, duration_s FROM history WHERE source != 'retry'"):
             n = len((row["text"] or "").split())
             d = row["duration_s"] or 0.0
             entries += 1

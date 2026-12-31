@@ -15,6 +15,11 @@
                                save the raw recording -> hide indicator
     hotkey cancelled / Esc -> stop+discard Recorder, indicator.show_discarded()
 
+Optional features (all off by default, applied live, see _apply_features):
+Fn as a second dictation shortcut, a shortcut that pastes the last dictation
+again, muting other audio while recording (system_mute.py), and the island's
+cancel / confirm buttons.
+
 With `tap_to_toggle` (default) a tap (< TAP_MAX_S) latches the recording: it
 goes on until the hotkey is pressed again; a longer hold stops on release.
 Esc discards a held or latched recording at any time.
@@ -70,11 +75,13 @@ from typing import Optional
 
 import numpy as np
 import soundfile as sf
-from PySide6.QtCore import QObject, QThread, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal
 
-from .. import history, openrouter, paste, paste_probe, paths
+from .. import history, openrouter, paste, paste_probe, paths, system_mute
+from .. import recorder as recorder_module
 from ..cleanup import finish_dictation
 from ..hotkey import HotkeyListener
+from ..hotkey_spec import shortcuts_conflict
 from ..recorder import Recorder, is_builtin_name, is_silent
 from ..settings import VALID_PILL_MODES, SettingsManager
 from . import sounds, strings
@@ -99,6 +106,9 @@ MIC_OPEN_WAIT_S = 0.25
 # driver): stop waiting, free the hotkey, and show a red "restart" error
 # instead of a green light that does nothing.
 MIC_OPEN_GIVE_UP_S = 6.0
+
+# How long quitting waits for the Mac's sound to come back.
+MUTE_SHUTDOWN_S = 1.0
 
 # Tap-to-toggle: a hotkey press released within this time is a "tap" and keeps
 # recording (latched) until the hotkey is pressed again; longer is a hold.
@@ -196,6 +206,10 @@ class DictationController(QObject):
     _escape_raw = Signal()
     # (token, error or None) from the mic-open helper thread, see MIC_OPEN_WAIT_S.
     _mic_open_done = Signal(object, object)
+    # The paste-last shortcut was released (listener thread).
+    _paste_last_raw = Signal()
+    # A settings change made off the main thread, hopped onto it.
+    _settings_raw = Signal(object)
 
     # (state, message): state is one of disabled / recording / processing /
     # error / loading / ready; message is only non-empty for "error".
@@ -226,7 +240,9 @@ class DictationController(QObject):
         )
         self._hold_started_raw.connect(self._on_hold_started)
         self._hold_ended_raw.connect(self._on_hold_ended)
-        self._cancelled_raw.connect(self._on_cancelled)
+        # Queued also when the listener is stopped or paused from the main
+        # thread, so it never overtakes a "started" still waiting in the queue.
+        self._cancelled_raw.connect(self._on_cancelled, Qt.ConnectionType.QueuedConnection)
         self._escape_raw.connect(self._on_cancelled)  # Esc = discard, held or latched
         self._mic_open_done.connect(self._on_mic_opened)
         engine_status.status_changed.connect(self._on_engine_status_changed)
@@ -256,6 +272,20 @@ class DictationController(QObject):
         self._latched = False
         self._ignore_release = False
 
+        # Optional features: what is applied now, so a settings change only
+        # touches what changed, and with a switch off nothing is called.
+        self._fn_applied = False
+        self._paste_combo: Optional[str] = None
+        self._bar_applied = False
+        # SystemMute is built on first use only; _muting = the current
+        # recording asked it to mute and has not ended yet.
+        self._mute: Optional[system_mute.SystemMute] = None
+        self._muting = False
+        self._mute_token: Optional[object] = None  # which recording's time limit is running
+        self._stop_done = False
+        self._paste_last_raw.connect(self._on_paste_last, Qt.ConnectionType.QueuedConnection)
+        self._settings_raw.connect(self._on_settings_changed, Qt.ConnectionType.QueuedConnection)
+
         # Single status source (see module docstring, STATUS). "" until the
         # first _recompute_status() below, so that pass always publishes.
         self._status = ""
@@ -274,8 +304,11 @@ class DictationController(QObject):
         self.indicator.anchor_moved.connect(self._on_pill_anchor_moved)
         self.indicator.mode_change_requested.connect(self._on_pill_mode_requested)
         self.indicator.open_requested.connect(self._on_pill_open_requested)
+        self.indicator.cancel_clicked.connect(self._on_cancel_clicked)
+        self.indicator.confirm_clicked.connect(self._on_confirm_clicked)
 
         self._apply_pill_settings(settings_manager.current)
+        self._apply_features(settings_manager.current)
         self._recompute_status()
 
         settings_manager.on_change(self._on_settings_changed)
@@ -298,13 +331,21 @@ class DictationController(QObject):
 
     def stop(self) -> None:
         """Stop the hotkey listener and tear down any in-flight recording. Call at app quit."""
+        if self._stopped and self._stop_done:
+            return
+        self._stop_done = False
         self._stopped = True
         self._hotkey.stop()
         self._cancel_requested = True  # a slow mic open still pending closes itself
         self._latched = False
         if self._recording_active:
             self._recording_active = False
-            self.recorder.cancel()
+            try:
+                self.recorder.cancel()
+            finally:
+                self._end_recording_sound(None)
+        if self._mute is not None:
+            self._mute.shutdown(MUTE_SHUTDOWN_S)
         worker = self._worker
         if worker is not None:
             # A transcription still running must not paste, write history or
@@ -326,6 +367,12 @@ class DictationController(QObject):
         # the way out nothing may stay on screen.
         self.indicator.hide()
         self._busy = False
+        self._stop_done = True
+
+    def restore_sound_now(self) -> None:
+        """Last resort before a forced exit; safe to call from any thread."""
+        if self._mute is not None:
+            self._mute.shutdown(0.3)
 
     def suspend_hotkey(self) -> None:
         """The settings page is recording a new shortcut: the hotkey must not start a dictation."""
@@ -347,7 +394,10 @@ class DictationController(QObject):
                 self.indicator.hide_indicator()
             if self._recording_active:
                 self._recording_active = False
-                self.recorder.cancel()
+                try:
+                    self.recorder.cancel()
+                finally:
+                    self._end_recording_sound(None)
                 self.indicator.hide_indicator()
                 self._busy = False
         self._recompute_status()
@@ -437,9 +487,131 @@ class DictationController(QObject):
     # ---- settings reactivity --------------------------------------------------
 
     def _on_settings_changed(self, settings) -> None:
+        if QThread.currentThread() is not self.thread():
+            self._settings_raw.emit(settings)  # shortcuts and widgets: main thread only
+            return
         if settings.hotkey != self._hotkey.combo:
             self._hotkey.set_combo(settings.hotkey)
         self._apply_pill_settings(settings)
+        self._apply_features(settings)
+
+    # ---- optional features ------------------------------------------------
+
+    def _apply_features(self, settings) -> None:
+        """Push the optional switches that changed. Each fails on its own: dictation carries on."""
+        if settings.fn_key != self._fn_applied:
+            try:
+                self._hotkey.set_fn_enabled(settings.fn_key)
+                self._fn_applied = settings.fn_key
+            except Exception:  # noqa: BLE001
+                logger.exception("Could not switch the Fn shortcut")
+
+        combo = None
+        # A shortcut that clashes with the main one (hand-edited file) stays off.
+        if settings.paste_last_enabled and not shortcuts_conflict(settings.hotkey, settings.paste_last_hotkey):
+            combo = settings.paste_last_hotkey
+        if combo != self._paste_combo:
+            try:
+                self._hotkey.set_extra("paste_last", combo, self._paste_last_raw.emit if combo else None)
+                self._paste_combo = combo
+            except Exception:  # noqa: BLE001
+                logger.exception("Could not register the paste-last shortcut")
+
+        if settings.recording_bar != self._bar_applied:
+            try:
+                self.indicator.set_opens(settings.recording_bar)
+                self._bar_applied = settings.recording_bar
+            except Exception:  # noqa: BLE001
+                logger.exception("Could not switch the recording bar")
+
+        if self._muting and not settings.mute_while_dictating:
+            self._end_recording_sound(None)  # switched off mid-recording: sound back now
+
+    def _mute_instance(self) -> system_mute.SystemMute:
+        if self._mute is None:
+            self._mute = system_mute.SystemMute()
+        return self._mute
+
+    def recover_muted_audio(self) -> None:
+        """At start-up: undo a mute a crash left behind. Nothing to do without the marker file."""
+        try:
+            if (paths.data_dir() / system_mute.MARKER_NAME).exists():
+                self._mute_instance().recover()
+        except Exception:  # noqa: BLE001
+            logger.exception("Could not restore the Mac's sound")
+
+    def _begin_recording_mute(self, tone) -> None:
+        try:
+            self._mute_instance().begin(tone)
+            self._muting = True
+            # The recorder keeps nothing past its cap, so a forgotten latched
+            # recording must not keep the Mac muted past it.
+            token = self._mute_token = object()
+            QTimer.singleShot(int(recorder_module.MAX_DURATION_S * 1000), lambda: self._on_mute_cap(token))
+        except Exception:  # noqa: BLE001
+            logger.exception("Could not mute other audio")
+
+    def _on_mute_cap(self, token) -> None:
+        if self._muting and token is self._mute_token:
+            logger.info("Recording reached its length limit: putting the sound back")
+            self._end_recording_sound(None)
+
+    def _end_recording_sound(self, tone: Optional[str]) -> None:
+        """
+        Every way a recording ends comes through here: put the sound back if
+        this recording muted it, then play `tone` (None: no tone). Without a
+        mute the tone plays at once, as ever.
+        """
+        then = (lambda: sounds.play(tone)) if tone else None
+        if self._muting:
+            self._muting = False
+            try:
+                self._mute.end(then)
+                return
+            except Exception:  # noqa: BLE001
+                logger.exception("Could not restore the Mac's sound")
+        if then is not None:
+            then()
+
+    # ---- paste the last dictation again -----------------------------------
+
+    def _on_paste_last(self) -> None:
+        settings = self._settings_manager.current
+        if not settings.paste_last_enabled or not self._enabled or self._stopped:
+            return
+        if self._busy or self._recording_active or self._open_token is not None or self._worker is not None:
+            logger.debug("Paste-last ignored -- a dictation is in progress")
+            return
+        try:
+            rows = history.recent(1)  # dictations only
+            text = finish_dictation(rows[0]["text"]) if rows and (rows[0]["text"] or "").strip() else ""
+            if text:
+                paste.paste_text(text, autopaste=True)
+                return
+        except Exception:  # noqa: BLE001
+            logger.exception("Could not paste the last dictation")
+        if settings.sound_feedback:
+            sounds.play(sounds.ERROR)
+
+    # ---- the island's buttons ---------------------------------------------
+
+    def _on_cancel_clicked(self) -> None:
+        if self._open_token is not None and not self._latched:
+            self._ignore_release = True  # still held: its release must not latch
+        self._on_cancelled()
+
+    def _on_confirm_clicked(self) -> None:
+        if self._open_token is None and not self._recording_active:
+            return
+        if self._open_token is not None and (self._cancel_requested or self._end_requested):
+            return
+        if not self._latched:
+            self._ignore_release = True  # still held: its release must do nothing
+        self._latched = False
+        if self._open_token is not None:
+            self._end_requested = True  # the mic is still opening
+        else:
+            self._stop_and_transcribe()
 
     # ---- engine status reactivity -----------------------------------------
 
@@ -575,8 +747,9 @@ class DictationController(QObject):
             return
 
         self._recording_active = True
-        if settings.sound_feedback:
-            sounds.play(sounds.START)
+        tone = sounds.play(sounds.START) if settings.sound_feedback else None
+        if settings.mute_while_dictating:
+            self._begin_recording_mute(tone)
         logger.info("Hold started: recording")
         if self.indicator.state != "recording":  # a slow open already shows it, counting from the press
             self.indicator.set_style(settings.waveform_style)
@@ -605,7 +778,11 @@ class DictationController(QObject):
             return
         self._recording_active = False
 
-        audio = self.recorder.stop()
+        try:
+            audio = self.recorder.stop()
+        except BaseException:
+            self._end_recording_sound(None)
+            raise
         duration_s = (len(audio) / 16000.0) if audio.size else 0.0
         peak = float(np.max(np.abs(audio))) if audio.size else 0.0
         logger.info("Hold ended: %.2fs of audio captured, peak level %.5f", duration_s, peak)
@@ -615,11 +792,13 @@ class DictationController(QObject):
                 "Discarding recording shorter than %.1fs (accidental tap, %.2fs captured)",
                 MIN_RECORDING_S, duration_s,
             )
+            self._end_recording_sound(None)
             self.indicator.hide_indicator()
             self._busy = False
             return
 
         if is_silent(audio):
+            self._end_recording_sound(None)
             # Bit-exact silence. From the Mac's own mic it is a missing
             # Microphone permission. From another mic chosen in Settings it
             # is that device (a muted headset): name it and go back to the
@@ -644,8 +823,7 @@ class DictationController(QObject):
 
         settings = self._settings_manager.current
         self._pending_audio = audio
-        if settings.sound_feedback:
-            sounds.play(sounds.STOP)
+        self._end_recording_sound(sounds.STOP if settings.sound_feedback else None)
 
         if not self._engine.is_loaded:
             self._engine_status.mark_loading()
@@ -682,15 +860,18 @@ class DictationController(QObject):
             return
         self._recording_active = False
         self._latched = False
-        self.recorder.cancel()
+        try:
+            self.recorder.cancel()
+        except BaseException:
+            self._end_recording_sound(None)
+            raise
         self._pending_audio = None
         self._discarded_feedback()
         self._busy = False
 
     def _discarded_feedback(self) -> None:
         self.indicator.show_discarded()
-        if self._settings_manager.current.sound_feedback:
-            sounds.play(sounds.DISCARD)
+        self._end_recording_sound(sounds.DISCARD if self._settings_manager.current.sound_feedback else None)
 
     # ---- transcription completion -------------------------------------------
 
@@ -720,6 +901,12 @@ class DictationController(QObject):
         elif settings.autopaste:
             paste_probe.probe(final_text)  # log-only trial, docs/PASTE_LEARNING.md step 0
 
+        # The recording first, so the history row can name it. A wav that
+        # could not be written leaves the row without a name, not without a row.
+        recording = None
+        if settings.save_recordings and self._pending_audio is not None and self._pending_audio.size:
+            recording = self._save_recording(self._pending_audio)
+
         try:
             history.add_entry(
                 source="dictation",
@@ -729,14 +916,12 @@ class DictationController(QObject):
                 inference_s=result.inference_s,
                 raw_text=result.raw_text,
                 text=result.text,
+                audio_filename=recording,
             )
         except Exception:
             # Same policy as api.py/filejobs.py: a history-write failure
             # doesn't throw away a transcription that already succeeded.
             logger.exception("Failed to save dictation transcript to history")
-
-        if settings.save_recordings and self._pending_audio is not None and self._pending_audio.size:
-            self._save_recording(self._pending_audio)
 
         self._pending_audio = None
         self.indicator.hide_indicator()
@@ -768,7 +953,8 @@ class DictationController(QObject):
             worker.deleteLater()
         self._worker = None
 
-    def _save_recording(self, audio: np.ndarray) -> None:
+    def _save_recording(self, audio: np.ndarray) -> Optional[str]:
+        """The saved wav's name, or None if it could not be written."""
         try:
             paths.ensure_dirs()
             # Millisecond resolution, not just seconds: on a slow machine a
@@ -785,5 +971,7 @@ class DictationController(QObject):
             out_path = paths.recordings_dir() / f"{ts}.wav"
             sf.write(str(out_path), audio, 16000)
             logger.info("Saved dictation recording to %s", out_path)
+            return out_path.name
         except Exception:
             logger.exception("Failed to save dictation recording")
+            return None

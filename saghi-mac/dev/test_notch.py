@@ -9,15 +9,13 @@ import math
 import sys
 
 import numpy as np
-from PySide6.QtCore import QPoint
-from PySide6.QtGui import QColor, QImage
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QColor, QImage, QMouseEvent
 from PySide6.QtWidgets import QApplication
 
 app = QApplication.instance() or QApplication(sys.argv)
 
 from saghi.ui import notch  # noqa: E402
-
-notch._ISLAND_OPENS = True  # the checks below cover the drawing code; the shipped app keeps it closed
 
 failures = 0
 checks = 0
@@ -33,6 +31,7 @@ def check(cond, label):
 
 T = [0.0]
 isl = notch.NotchIsland(clock=lambda: T[0])
+isl.set_opens(True)  # the checks below cover the drawing code; the default is closed
 states = []
 isl.state_changed.connect(states.append)
 
@@ -122,9 +121,6 @@ check(isl.state == "error", "error state")
 
 clicked = []
 isl.open_requested.connect(lambda: clicked.append(1))
-from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
-from PySide6.QtGui import QMouseEvent  # noqa: E402
-
 ev = QMouseEvent(QEvent.Type.MouseButtonRelease, QPointF(10, 10), QPointF(10, 10), Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
 isl.mouseReleaseEvent(ev)
 check(clicked == [], "a click on the open island never opens Saghi")
@@ -149,15 +145,180 @@ isl.hide_indicator()
 run(2.0)
 check(isl.dormant, "dormant again after dictation")
 
-# shipped setting: the island never opens, but the state still changes
-notch._ISLAND_OPENS = False
+# set_opens(False): the island never opens, but the state still changes
+isl.set_opens(False)
 isl.show_recording(silence)
 check(isl.state == "recording" and isl.dormant, "closed island: recording state, still dormant")
 run(0.6)
 check(isl._shape()[3] <= isl._notch_h + 1, "closed island: nothing opens while recording")
 isl.hide_indicator()
 run(2.0)
-notch._ISLAND_OPENS = True
+
+
+# --- cancel / confirm buttons ---
+def mouse(w, kind, pos, button=Qt.MouseButton.LeftButton):
+    types = {
+        "press": QEvent.Type.MouseButtonPress,
+        "release": QEvent.Type.MouseButtonRelease,
+        "move": QEvent.Type.MouseMove,
+        "double": QEvent.Type.MouseButtonDblClick,
+    }
+    held = Qt.MouseButton.NoButton if kind == "release" else button
+    btn = Qt.MouseButton.NoButton if kind == "move" else button
+    QApplication.sendEvent(w, QMouseEvent(types[kind], pos, pos, btn, held, Qt.KeyboardModifier.NoModifier))
+
+
+got = []
+isl.cancel_clicked.connect(lambda: got.append("cancel"))
+isl.confirm_clicked.connect(lambda: got.append("confirm"))
+
+
+def click(pos, button=Qt.MouseButton.LeftButton):
+    got.clear()
+    mouse(isl, "press", pos, button)
+    mouse(isl, "release", pos, button)
+    return list(got)
+
+
+def centres():
+    c = isl._button_centres()
+    return c["cancel"], c["confirm"]
+
+
+# default: a fresh island stays closed, has nothing to click and passes the mouse through
+fresh = notch.NotchIsland(clock=lambda: T[0])
+fresh_got = []
+fresh.cancel_clicked.connect(lambda: fresh_got.append(1))
+fresh.confirm_clicked.connect(lambda: fresh_got.append(1))
+fresh.show_recording(silence)
+for _ in range(60):
+    T[0] += 0.016
+    fresh._tick()
+check(not fresh.opens and fresh.dormant and fresh.mask().boundingRect().width() <= 1, "default: closed, dormant, click-through")
+check(fresh.state == "recording", "default: the state still changes")
+for pos in fresh._button_centres().values():
+    mouse(fresh, "press", pos)
+    mouse(fresh, "release", pos)
+check(fresh_got == [], "default: no signals")
+check(fresh._wing == notch._WING, "default: geometry unchanged")
+fresh.hide_indicator()
+
+isl.set_opens(True)
+isl.show_recording(silence)
+run(1.0)
+x, ok = centres()
+check(click(x) == ["cancel"], "X emits cancel exactly once")
+check(click(ok) == ["confirm"], "check emits confirm exactly once")
+check(x.x() < isl.width() / 2 < ok.x(), "X on the left, check on the right")
+check(abs((x.x() + ok.x()) / 2 - isl.width() / 2) < 0.01, "equal side margins")
+check(abs(x.y() - (isl._shape()[3] - notch._STRIP / 2)) < 0.1, "vertically centred in the strip")
+app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+check(centres()[0].x() < centres()[1].x() and click(centres()[0]) == ["cancel"], "not mirrored in right-to-left")
+app.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+
+wave = isl._wave_rect(isl._shape()[3] - notch._STRIP)
+r = notch._BTN / 2
+check(wave.width() >= 100, "wave keeps at least 100 pt")
+check(wave.left() - (x.x() + r) >= 6 and (ok.x() - r) - wave.right() >= 6, "wave does not touch the buttons")
+for c in (x, ok):
+    edge = [(c.x() + r * math.cos(a), c.y() + r * math.sin(a)) for a in [i * math.pi / 8 for i in range(16)]]
+    check(all(isl.mask().contains(QPoint(int(px), int(py))) for px, py in edge), "mask covers the whole button")
+
+check(click(QPointF(isl.width() / 2, x.y())) == [], "a click on the wave does nothing")
+check(click(QPointF(x.x(), 5)) == [], "a click above a button does nothing")
+check(click(x, Qt.MouseButton.RightButton) == [], "right button does nothing")
+
+got.clear()
+mouse(isl, "press", x)
+mouse(isl, "move", QPointF(isl.width() / 2, x.y()))
+check(not isl._pointer_in, "sliding off drops the pressed look")
+mouse(isl, "release", QPointF(isl.width() / 2, x.y()))
+check(got == [], "press, slide off, release: nothing")
+mouse(isl, "press", x)
+mouse(isl, "release", ok)
+check(got == [], "press X, release on check: nothing")
+mouse(isl, "press", QPointF(isl.width() / 2, x.y()))
+mouse(isl, "release", ok)
+check(got == [], "press elsewhere, release on a button: nothing")
+got.clear()
+mouse(isl, "press", ok)
+mouse(isl, "release", ok)
+mouse(isl, "double", ok)
+mouse(isl, "release", ok)
+check(got == ["confirm"], "a double click confirms once")
+
+# an early hide leaves the island open for a moment: the buttons must be dead
+isl.show_processing()
+check(click(x) == [] and click(ok) == [], "not live in processing")
+run(0.3)
+check(isl._btn_op.v == 0.0, "buttons vanish in processing")
+isl.hide_indicator()
+check(isl._open and click(ok) == [], "not live once idle, even while still open")
+run(2.0)
+
+isl.show_recording(silence)
+run(1.0)
+mouse(isl, "press", x)
+got.clear()
+isl.show_processing()
+mouse(isl, "release", x)
+check(got == [], "state change under a press: nothing")
+isl.show_error("x", auto_hide_ms=60000)
+run(0.5)
+check(click(x) == [] and click(ok) == [], "not live in error")
+check(isl._btn_op.v == 0.0, "buttons vanish in error")
+isl.hide_indicator()
+run(2.0)
+check(click(x) == [] and isl.dormant, "dormant again after close, nothing to click")
+
+# switch off while open
+isl.show_recording(silence)
+run(1.0)
+x, ok = centres()
+mouse(isl, "press", ok)
+got.clear()
+isl.set_opens(False)
+mouse(isl, "release", ok)
+check(got == [] and click(ok) == [], "off while open: buttons dead at once")
+run(2.0)
+check(isl.dormant and isl.mask().boundingRect().width() <= 1, "off while open: closes")
+check(isl.state == "recording", "off while open: the state is the controller's")
+isl.hide_indicator()
+
+# set_buttons(False) and a failed native pin: open island, no buttons
+isl.set_opens(True)
+isl.set_buttons(False)
+isl.show_recording(silence)
+run(1.0)
+check(click(centres()[0]) == [] and isl._wave_rect(0).width() > 150, "set_buttons(False): full wave, no buttons")
+isl.set_buttons(True)
+isl._pin_ok = False
+check(click(centres()[0]) == [] and isl._wave_rect(0).width() > 150, "no native pin: no buttons")
+isl._pin_ok = True
+check(click(centres()[0]) == ["cancel"], "pinned: buttons back")
+isl.hide_indicator()
+run(2.0)
+
+# a narrow island (no-notch Mac) grows so the wave is not cramped
+_geo = notch.notch_geometry
+notch.notch_geometry = lambda: (700.0, 160.0, 24.0, False)
+narrow = notch.NotchIsland(clock=lambda: T[0])
+narrow.set_opens(True)
+narrow.show_recording(silence)
+for _ in range(80):
+    T[0] += 0.016
+    narrow._tick()
+check(narrow._wave_rect(0).width() >= 100, "narrow notch: wave still at least 100 pt")
+check(narrow._shape()[2] <= narrow.width() - 2 * notch._EAR, "narrow notch: shape fits the window")
+wide = narrow._shape()[2]
+narrow.set_opens(False)
+check(abs(narrow._shape()[2] - wide) < 0.5, "narrow notch switched off while open: no width jump")
+for _ in range(150):
+    T[0] += 0.016
+    narrow._tick()
+check(narrow.dormant and narrow._wing == notch._WING, "...and back to the default geometry once dormant")
+narrow.hide_indicator()
+notch.notch_geometry = _geo
 
 # drop-in API used by ui/dictation.py
 for name in ("set_style", "set_color", "set_idle_mode", "set_glass_enabled", "set_anchor", "set_idle_status", "place_top", "place_bottom", "anchor"):

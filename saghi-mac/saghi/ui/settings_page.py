@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import __version__, history, login_item, openrouter, recorder
+from .. import hotkey as hotkey_module
 from ..hotkey_labels import hotkey_label
 from ..hotkey_spec import (
     DEFAULT_HOTKEY,
@@ -53,7 +54,9 @@ from ..hotkey_spec import (
     MODIFIER_VK_TO_TOKEN,
     family_of,
     is_bare_typing_key,
+    is_safe_paste_hotkey,
     normalize_hotkey,
+    shortcuts_conflict,
     vk_token,
 )
 from ..settings import (
@@ -65,6 +68,7 @@ from . import strings, widgets
 logger = logging.getLogger("saghi.ui.settings_page")
 
 _FIELD_WIDTH = 160
+_HINT_MIN_WIDTH = 230
 
 # Modifier order inside a recorded two-modifier shortcut (matches the presets:
 # "ctrl+cmd", "alt+cmd", "shift+cmd", "ctrl+alt", "ctrl+shift").
@@ -355,7 +359,7 @@ class SettingsPage(QWidget):
         self.hotkey_recorder = ShortcutRecorder(s.hotkey)
         self.hotkey_recorder.setMinimumWidth(_FIELD_WIDTH)
         self.hotkey_recorder.hotkey_changed.connect(self._on_hotkey_changed)
-        self.hotkey_recorder.recording_changed.connect(self.hotkey_capture_changed.emit)
+        self.hotkey_recorder.recording_changed.connect(self._on_capture_changed)
         self.hotkey_reset_btn = QPushButton(strings.SETTINGS_HOTKEY_RESET)
         self.hotkey_reset_btn.setFlat(True)
         self.hotkey_reset_btn.setObjectName("linkButton")
@@ -419,6 +423,7 @@ class SettingsPage(QWidget):
         dictation.add_row(strings.SETTINGS_SAVE_RECORDINGS_LABEL, self.save_rec_check, strings.SETTINGS_SAVE_RECORDINGS_HINT)
 
         col_dictation.addWidget(dictation)
+        col_dictation.addWidget(widgets.section(strings.SETTINGS_SECTION_EXTRAS, self._build_extras(s)))
 
         # ---- النص ------------------------------------------------------------
         ai = widgets.SettingsCard()
@@ -548,6 +553,7 @@ class SettingsPage(QWidget):
             combo.setMinimumWidth(0)
             combo.setFixedWidth(_FIELD_WIDTH)
         self.hotkey_recorder.setFixedWidth(_FIELD_WIDTH - 20)
+        self.paste_recorder.setFixedWidth(_FIELD_WIDTH - 20)
         self.mic_combo.setFixedWidth(_FIELD_WIDTH + 70)
 
         for col in columns:
@@ -560,6 +566,112 @@ class SettingsPage(QWidget):
     def section_widget(self, key: str) -> QWidget:
         """The scrolling widget of one group: "dictation" | "text" | "app"."""
         return self._sections[key]
+
+    # ---- optional extras ----------------------------------------------------
+
+    def _switch_row(self, card, field: str, title: str, hint: str) -> Tuple[QWidget, widgets.ToggleSwitch]:
+        switch = widgets.ToggleSwitch()
+        switch.setChecked(getattr(self._sm.current, field))
+        switch.toggled.connect(lambda v: self._sm.update(**{field: v}))
+        return card.add_row(title, switch, hint), switch
+
+    def _build_extras(self, s) -> widgets.SettingsCard:
+        card = widgets.SettingsCard()
+
+        fn_row, self.fn_check = self._switch_row(card, "fn_key", strings.SETTINGS_FN_LABEL, strings.SETTINGS_FN_HINT)
+        self.fn_warning = widgets.label(strings.SETTINGS_FN_WARNING, "warningText", wrap=True)
+        fn_row.layout().itemAt(0).layout().addWidget(self.fn_warning)
+
+        _row, self.bar_check = self._switch_row(card, "recording_bar", strings.SETTINGS_BAR_LABEL, strings.SETTINGS_BAR_HINT)
+        _row, self.mute_check = self._switch_row(
+            card, "mute_while_dictating", strings.SETTINGS_MUTE_LABEL, strings.SETTINGS_MUTE_HINT
+        )
+
+        _row, self.paste_last_check = self._switch_row(
+            card, "paste_last_enabled", strings.SETTINGS_PASTE_LAST_LABEL, strings.SETTINGS_PASTE_LAST_HINT
+        )
+        self.paste_recorder = ShortcutRecorder(s.paste_last_hotkey)
+        self.paste_recorder.hotkey_changed.connect(self._on_paste_hotkey_changed)
+        self.paste_recorder.recording_changed.connect(self._on_capture_changed)
+        self.paste_note = widgets.label("", "rowHint", wrap=True)
+        self.paste_recorder.message_changed.connect(self._set_paste_message)
+        box = QWidget()
+        column = QVBoxLayout(box)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(4)
+        column.addWidget(self.paste_recorder)
+        column.addWidget(self.paste_note)
+        self.paste_hotkey_row = card.add_row(strings.SETTINGS_PASTE_HOTKEY_LABEL, box)
+        # Part of the row above it: no divider between the switch and its shortcut.
+        card.layout().itemAt(card.layout().indexOf(self.paste_hotkey_row) - 1).widget().hide()
+        self.paste_hotkey_row.setVisible(s.paste_last_enabled)
+        self.paste_last_check.toggled.connect(self._on_paste_last_toggled)
+        self._set_paste_message("")
+
+        _row, self.retry_check = self._switch_row(
+            card, "retranscribe_button", strings.SETTINGS_RETRY_LABEL, strings.SETTINGS_RETRY_HINT
+        )
+        _row, self.recent_check = self._switch_row(
+            card, "home_recent", strings.SETTINGS_RECENT_LABEL, strings.SETTINGS_RECENT_HINT
+        )
+
+        # Qt sizes a short wrapped hint as two lines, and the card then gives that
+        # spare line to its last row, splitting title from hint. A minimum width
+        # (still fits the narrowest window) keeps the estimate to one line.
+        for hint in card.findChildren(QLabel, "rowHint"):
+            if hint is not self.paste_note:
+                hint.setMinimumWidth(_HINT_MIN_WIDTH)
+
+        self.fn_check.toggled.connect(lambda _on: self.refresh_fn_warning())
+        self.refresh_fn_warning()
+        self._sections["dictation"].installEventFilter(self)
+        return card
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 -- Qt override
+        # This page object is never shown itself: its "dictation" group is.
+        # WindowActivate: coming back from System Settings with the page open.
+        if event.type() in (QEvent.Type.Show, QEvent.Type.WindowActivate) and obj is self._sections.get("dictation"):
+            self.refresh_fn_warning()
+        return super().eventFilter(obj, event)
+
+    def refresh_fn_warning(self) -> None:
+        """Shown while Fn is on, unless macOS is set to do nothing with the Fn / Globe key."""
+        self.fn_warning.setVisible(self.fn_check.isChecked() and hotkey_module.globe_key_action() != 0)
+
+    def _on_capture_changed(self, _on: bool) -> None:
+        # Either recorder: moving from one to the other must not unpause the hotkeys.
+        self.hotkey_capture_changed.emit(self.hotkey_recorder.is_recording or self.paste_recorder.is_recording)
+
+    def _on_paste_last_toggled(self, enabled: bool) -> None:
+        if not enabled:
+            self.paste_recorder.cancel_recording()
+        self.paste_hotkey_row.setVisible(enabled)
+        self._set_paste_message("")
+        self._set_hotkey_message("")
+
+    def _set_paste_message(self, text: str) -> None:
+        """A message from the recorder or a refusal, else what is wrong with the saved shortcut."""
+        current = self._sm.current
+        if not text and shortcuts_conflict(current.hotkey, current.paste_last_hotkey):
+            text = strings.SETTINGS_PASTE_CONFLICT
+        self.paste_note.setText(text)
+        self.paste_note.setVisible(bool(text))
+
+    def _on_paste_hotkey_changed(self, combo: str) -> None:
+        if shortcuts_conflict(self._sm.current.hotkey, combo):
+            self.paste_recorder.set_hotkey(self._sm.current.paste_last_hotkey)
+            self._set_paste_message(strings.SETTINGS_PASTE_CONFLICT)
+            return
+        if not is_safe_paste_hotkey(combo):
+            self.paste_recorder.set_hotkey(self._sm.current.paste_last_hotkey)
+            self._set_paste_message(strings.SETTINGS_PASTE_RESERVED)
+            return
+        self._sm.update(paste_last_hotkey=combo)
+        self._set_paste_message("")
+
+    def _hotkey_clashes_with_paste(self, combo: str) -> bool:
+        current = self._sm.current
+        return current.paste_last_enabled and shortcuts_conflict(combo, current.paste_last_hotkey)
 
     # ---- helpers ----------------------------------------------------------
 
@@ -596,14 +708,23 @@ class SettingsPage(QWidget):
     # ---- change handlers ----------------------------------------------------
 
     def _on_hotkey_changed(self, hotkey: str) -> None:
+        if self._hotkey_clashes_with_paste(hotkey):
+            self.hotkey_recorder.set_hotkey(self._sm.current.hotkey)
+            self._set_hotkey_message(strings.SETTINGS_HOTKEY_CONFLICT_PASTE)
+            return
         self._sm.update(hotkey=hotkey)
         self._refresh_hotkey_widgets()
+        self._set_paste_message("")
 
     def _on_hotkey_reset(self) -> None:
         self.hotkey_recorder.cancel_recording()
+        if self._hotkey_clashes_with_paste(DEFAULT_HOTKEY):
+            self._set_hotkey_message(strings.SETTINGS_HOTKEY_CONFLICT_PASTE)
+            return
         self.hotkey_recorder.set_hotkey(DEFAULT_HOTKEY)
         self._sm.update(hotkey=DEFAULT_HOTKEY)
         self._refresh_hotkey_widgets()
+        self._set_paste_message("")
 
     def _set_hotkey_message(self, text: str) -> None:
         """A message from the recorder, else the "this key will not type" warning."""

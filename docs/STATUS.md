@@ -2,6 +2,19 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2026-12-31 - Optional features, batch 1 (branch `feat/offline-batch-1`)
+**Area:** new `saghi/system_mute.py`; `hotkey.py`, `hotkey_spec.py`, `hotkey_labels.py`, `settings.py`, `history.py`; `ui/dictation.py`, `app.py`, `mainwindow.py`, `notch.py`, `sounds.py`, `settings_page.py`, `history_page.py`, `home_page.py`, `strings.py`; new tests `test_hotkey_extra`, `test_system_mute`, `test_history_retry`, `test_batch1_integration`, `test_quit_sound`.
+
+- Six features, each with its own switch under Settings > Dictation > "extras", all off by default, all offline: Fn alone as a second dictation key; notch bar with cancel / confirm; mute the Mac while recording; paste the last dictation again (Option+V, changeable); transcribe again from History (Arabic / English); last three dictations on Home.
+- With every switch off: the wav is now written before the history row, and the row stores its name. Saghi's own Cmd+V no longer reaches the hotkey code, keycode 179 (Globe) no longer cancels a hold, and the key listener is re-enabled if macOS disables it. SIGTERM now quits through the normal path (forced after 1.6 s).
+- Sound comes back on every way a recording ends, at the 5 minute cap, on quit, on SIGTERM, and at the next start after a crash (marker file in the data folder).
+- Live on the owner's Mac (branch run from source, throwaway data folder, synthetic key and mouse events, speech from the speakers): Fn tap, Fn hold, main key, confirm and cancel clicks with TextEdit staying in front, Option+V, plain V still types, Fn+arrow does not record, real mute and restore for four endings, retry with the real model, SIGTERM and SIGKILL while muted. All passed.
+- Found: another dictation app that also uses Fn starts at the same time, and with both on the microphone Saghi got empty text. With the other app closed the same speech came out right. Two apps should not share the key.
+- Suite with the installed app's Python: 45 of 46 pass; `test_gui_apiserver` fails only because the running Saghi holds the API port. `test_paste_unit`, `test_e2e_dictation`, `test_dictation_flow` not run.
+- Not verified: a physical Fn press, Bluetooth or unplugged outputs, a frozen UI with the native event loop.
+- Known: an Fn press of about 0.2 to 0.55 s counts as a tap. A retry in the same language gives the same text unless the dictionary or cleanup changed.
+- Next: the owner tries it, then batch 2 (live typing rebased on this, learning from corrections, ready texts). Batch 3 (large language model) is dropped by the owner's decision.
+
 ## 2026-12-31 - Root cause of the stuck microphone, fixed (PR 34, merged and installed as 0.4.0.7)
 **Area:** `saghi/recorder.py`; new `dev/test_mic_stop_deadlock.py`; `dev/test_mic_devices.py` (its fake stream accepts `finished_callback`).
 

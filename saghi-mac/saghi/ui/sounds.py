@@ -22,6 +22,7 @@ import logging
 import subprocess
 import sys
 from pathlib import Path
+from typing import Optional
 
 logger = logging.getLogger("saghi.ui.sounds")
 
@@ -40,14 +41,15 @@ def path_for(name: str) -> Path:
     return _SOUNDS_DIR / f"{name}.wav"
 
 
-def play(name: str) -> None:
+def play(name: str) -> Optional[subprocess.Popen]:
+    """Play a tone. Returns the afplay process (so a caller can wait for it to end), else None."""
     if sys.platform != "darwin" or not name:
         return
     path = path_for(name)
     if not path.exists():
         return
     try:
-        subprocess.Popen(
+        return subprocess.Popen(
             ["/usr/bin/afplay", "-v", _VOLUMES.get(name, "0.3"), str(path)],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -56,3 +58,4 @@ def play(name: str) -> None:
         )
     except OSError:
         logger.debug("Could not play sound %s", name, exc_info=True)
+        return None

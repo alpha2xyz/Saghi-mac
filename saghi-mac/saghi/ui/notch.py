@@ -2,8 +2,10 @@
 The notch island: Saghi's only on-screen presence while dictating.
 
 One black shape fused to the top edge of the screen. At rest it is exactly
-the hardware notch (so it is invisible); when dictation starts it springs
-open a little wider and a 40 pt strip taller, and shows what is happening:
+the hardware notch (so it is invisible). By default it never opens and the
+menu-bar icon alone shows dictation; after set_opens(True) it springs open
+a little wider and a 40 pt strip taller when dictation starts, and shows
+what is happening:
 
   hidden      closed and dormant: nothing is drawn and the window ignores the
               mouse, so other notch apps (and the menu bar) get every hover and
@@ -13,7 +15,9 @@ open a little wider and a 40 pt strip taller, and shows what is happening:
               slot every 0.2 s. Each slot becomes a bar as tall as the voice
               was loud in that 0.2 s (growing in over 0.12 s). Silence stays a
               flat row of dots: the scroll is the clock, the height is only
-              ever the real microphone level.
+              ever the real microphone level. A round X button on the left
+              (cancel_clicked) and a round check button on the right
+              (confirm_clicked) sit beside the wave.
   processing  the bars fade to 20 % and a label shimmers over them.
   error       the label (orange) instead of the bars; closes after a while.
   discarded   closes at once with nothing new drawn (Esc).
@@ -45,6 +49,15 @@ dormant: NSWindow.ignoresMouseEvents is set and nothing is painted, so the
 notch belongs to whatever other app wants it until dictation starts again.
 While open (recording, processing, error) it takes the mouse over its shape,
 but a click never opens Saghi's window.
+
+BUTTONS: 26 pt circles, 8 pt from the body's sides, centred in the strip,
+always physical left (X) / right (check), whatever the app's layout
+direction. They are live only while recording, react to the left button
+only, and a press released outside its button does nothing. They are drawn
+and clickable only when the native pin succeeded (the panel is then
+non-activating, so a click leaves the user's app focused) or off macOS
+(tests); set_buttons(False) removes them. A notch too narrow to leave the
+wave _MIN_BUTTON_BODY of room gets a slightly wider island.
 """
 
 from __future__ import annotations
@@ -73,10 +86,6 @@ from PySide6.QtWidgets import QWidget
 from . import macos_glass, macos_panel, strings
 
 logger = logging.getLogger("saghi.ui.notch")
-
-# The island never opens: the menu-bar icon animates while recording instead.
-# States still change (the controller reads them), only nothing is drawn.
-_ISLAND_OPENS = False
 
 LevelFn = Callable[[], Tuple[np.ndarray, float]]
 
@@ -123,6 +132,21 @@ _INK = QColor("#f2f3f5")
 _ERROR_INK = QColor("#ff9f0a")
 _SHIMMER_PERIOD = 1.6
 _LABEL_PT = 13
+
+# ---- recording buttons ----
+_BTN = 26.0  # diameter
+_BTN_MARGIN = 8.0  # from the body's side edge
+_BTN_GAP = 8.0  # between a button and the wave
+_BTN_HIT = 14.0  # click radius
+_BTN_PRESSED_SCALE = 0.94
+_MIN_BUTTON_BODY = 196.0  # leaves the wave 112 pt between the buttons
+_CANCEL = "cancel"
+_CONFIRM = "confirm"
+# (rest, hover, pressed) disc colours
+_CANCEL_FILL = (QColor("#2c2c2e"), QColor("#3a3a3c"), QColor("#202022"))
+_CONFIRM_FILL = (QColor("#f2f3f5"), QColor("#ffffff"), QColor("#c9cbd0"))
+_CANCEL_GLYPH = QColor("#e5e6ea")
+_CONFIRM_GLYPH = QColor("#000000")
 
 _MIN_PROCESSING_S = 0.6  # never flash "processing" shorter than this
 _FRAME_MS = 16
@@ -271,6 +295,8 @@ class NotchIsland(QWidget):
     open_requested = Signal()  # never emitted: the island does not open the window
     anchor_moved = Signal(int, int)  # never emitted (the island does not move)
     mode_change_requested = Signal(str)  # never emitted
+    cancel_clicked = Signal()  # the X button (recording only)
+    confirm_clicked = Signal()  # the check button (recording only)
 
     def __init__(self, parent=None, clock: Callable[[], float] = time.monotonic) -> None:
         super().__init__(parent)
@@ -279,6 +305,15 @@ class NotchIsland(QWidget):
         self._idle_status = "ready"
         self._label = ""
         self._label_is_error = False
+
+        self._opens = False  # set_opens(): closed by default, only the menu-bar icon moves
+        self._buttons = True  # set_buttons(): only ever seen on an island that opens
+        self._shrink_pending = False  # a switch went off while open: re-place once dormant
+        self._pin_ok = False  # buttons need the non-activating panel (or a test platform)
+        self._pressed: Optional[str] = None  # button the left mouse went down on
+        self._pointer_in = False  # ... and whether the pointer is still on it
+        self._hot: Optional[str] = None  # hovered button
+        self._btn_op = _Fade(0.0)
 
         self._spring = _Spring(_OPEN_K, _OPEN_C)
         self._hover = _Spring(_HOVER_K, _HOVER_C)
@@ -340,7 +375,10 @@ class NotchIsland(QWidget):
     def _place(self) -> None:
         cx, w, h, has = notch_geometry()
         self._cx_global, self._notch_w, self._notch_h, self._has_notch = cx, w, h, has
-        self._canvas_w = w + 2 * (_WING + _HOVER_WING) + 2 * _OVERSHOOT + 2 * _EAR
+        self._wing = _WING
+        if self._opens and self._buttons:
+            self._wing = max(_WING, (_MIN_BUTTON_BODY - w) / 2)
+        self._canvas_w = w + 2 * (self._wing + _HOVER_WING) + 2 * _OVERSHOOT + 2 * _EAR
         self._canvas_h = h + _STRIP + _OVERSHOOT
         self.setFixedSize(int(math.ceil(self._canvas_w)), int(math.ceil(self._canvas_h)))
         self._move_native()
@@ -364,7 +402,9 @@ class NotchIsland(QWidget):
             logger.debug("Could not place the island on the top edge", exc_info=True)
 
     def _pin(self) -> None:
-        if macos_panel.pin_floating(self):
+        pinned = macos_panel.pin_floating(self)
+        self._pin_ok = pinned or not macos_glass.platform_ok()
+        if pinned:
             logger.info("Notch island pinned (notch %.0fx%.0f, real notch: %s)", self._notch_w, self._notch_h, self._has_notch)
         self._move_native()
         self._apply_passthrough()
@@ -384,6 +424,10 @@ class NotchIsland(QWidget):
         if value != self._dormant:
             self._dormant = value
             if value:
+                self._pressed, self._hot = None, None
+                if self._shrink_pending:
+                    self._shrink_pending = False
+                    self._place()
                 self._hover.set(0.0, _HOVER_K, _HOVER_C)
                 self._hover.x, self._hover.v = 0.0, 0.0
             self._apply_passthrough()
@@ -403,7 +447,7 @@ class NotchIsland(QWidget):
         """(path, x0, width, height, radius, visibility) for this frame."""
         p = self._spring.x
         hv = self._hover.x
-        w = self._notch_w + 2 * _WING * p + 2 * _HOVER_WING * hv * (1 - _clamp(p, 0, 1))
+        w = self._notch_w + 2 * self._wing * p + 2 * _HOVER_WING * hv * (1 - _clamp(p, 0, 1))
         h = self._notch_h + _STRIP * p + _HOVER_DROP * hv * (1 - _clamp(p, 0, 1))
         r = _CLOSED_R + (_OPEN_R - _CLOSED_R) * _clamp(p, 0, 1)
         x0 = self.width() / 2 - w / 2
@@ -431,6 +475,40 @@ class NotchIsland(QWidget):
         path.addPath(right)
         return path
 
+    # ------------------------------------------------------------ buttons
+    def _buttons_on(self) -> bool:
+        return self._opens and self._buttons and self._pin_ok
+
+    def _body(self) -> Tuple[float, float]:
+        """(left, width) of the settled open shape: content stays put while the spring wobbles."""
+        w = self._notch_w + 2 * self._wing
+        return self.width() / 2 - w / 2, w
+
+    def _button_centres(self) -> dict:
+        """Physical positions (X left, check right), independent of the layout direction."""
+        left, w = self._body()
+        y = self._notch_h + _STRIP / 2  # the fully open strip
+        inset = _BTN_MARGIN + _BTN / 2
+        return {_CANCEL: QPointF(left + inset, y), _CONFIRM: QPointF(left + w - inset, y)}
+
+    def _wave_rect(self, strip_top: float) -> QRectF:
+        left, w = self._body()
+        pad, height = _WAVE_PAD, _WAVE_H
+        if self._buttons_on():  # the tallest bar is exactly as tall as a button
+            pad, height = _BTN_MARGIN + _BTN + _BTN_GAP, _BTN
+        return QRectF(left + pad, strip_top + (_STRIP - height) / 2, w - 2 * pad, height)
+
+    def _buttons_live(self) -> bool:
+        return self._buttons_on() and self._state == STATE_RECORDING and self._open and not self._dormant
+
+    def _button_at(self, pos: QPointF) -> Optional[str]:
+        if not self._buttons_live():
+            return None
+        for name, c in self._button_centres().items():
+            if math.hypot(pos.x() - c.x(), pos.y() - c.y()) <= _BTN_HIT:
+                return name
+        return None
+
     def _update_mask(self) -> None:
         path, x0, w, h, _r, vis = self._shape()
         if vis <= 0.01 or self._dormant:
@@ -441,6 +519,40 @@ class NotchIsland(QWidget):
         self.setMask(QRegion(poly).united(QRegion(int(x0 - _EAR), 0, int(w + 2 * _EAR), int(_EAR))))
 
     # ------------------------------------------------------------ public API
+    def set_opens(self, value: bool) -> None:
+        """Whether dictation opens the island. Off (the default) closes it if it is open."""
+        value = bool(value)
+        if value == self._opens:
+            return
+        self._opens = value
+        if not value:
+            self._pressed, self._hot = None, None
+            self._pending_close_at = None
+            if self._open:
+                self._set_open(False, self._clock())
+        self._relayout(shrinking=not value)
+
+    def set_buttons(self, value: bool) -> None:
+        """Whether an open island has the cancel and confirm buttons while recording."""
+        value = bool(value)
+        if value == self._buttons:
+            return
+        self._buttons = value
+        self._pressed, self._hot = None, None
+        self._relayout(shrinking=not value)
+
+    @property
+    def opens(self) -> bool:
+        return self._opens
+
+    def _relayout(self, shrinking: bool = False) -> None:
+        # narrowing a shape that is still on screen would make it jump: wait
+        self._shrink_pending = shrinking and not self._dormant
+        if not self._shrink_pending:
+            self._place()
+        self._update_mask()
+        self.update()
+
     def show_recording(self, level_fn: LevelFn) -> None:
         now = self._clock()
         self._level_fn = level_fn
@@ -453,7 +565,9 @@ class NotchIsland(QWidget):
         self._error_timer.stop()
         self._label = ""
         self._wave_op.to(1.0, now, 0.25)
+        self._btn_op.to(1.0, now, 0.25)
         self._label_op.to(0.0, now, 0)
+        self._pressed = None
         self._set_open(True, now)
         self._enter(STATE_RECORDING)
 
@@ -466,6 +580,7 @@ class NotchIsland(QWidget):
             self._processing_since = now
             self._shimmer_t0 = now
             self._wave_op.to(0.2, now, 0.45, _ease_out)
+            self._btn_op.to(0.0, now, 0.15)
             self._label_op.to(1.0, now, 0.5, _smooth, delay=0.05)
         self._pending_close_at = None
         self._set_open(True, now)
@@ -477,6 +592,7 @@ class NotchIsland(QWidget):
         self._label = message
         self._label_is_error = True
         self._wave_op.to(0.0, now, 0.25)
+        self._btn_op.to(0.0, now, 0.15)
         self._label_op.to(1.0, now, 0.25)
         self._pending_close_at = None
         self._set_open(True, now)
@@ -513,6 +629,7 @@ class NotchIsland(QWidget):
     def _enter(self, state: str) -> None:
         if state != self._state:
             self._state = state
+            self._pressed = None
             self.state_changed.emit(state)
 
     # ---- idle status (ready / loading / disabled) ----
@@ -554,7 +671,7 @@ class NotchIsland(QWidget):
 
     # ------------------------------------------------------------ internals
     def _set_open(self, value: bool, now: float) -> None:
-        if value and not _ISLAND_OPENS:
+        if value and not self._opens:
             return  # the menu-bar icon shows dictation; the notch stays closed
         if value:
             self._set_dormant(False)
@@ -612,7 +729,7 @@ class NotchIsland(QWidget):
             self._set_open(False, now)
             self._enter(STATE_HIDDEN)
         self._sample_level(now)
-        for fade in (self._reveal, self._wave_op, self._label_op):
+        for fade in (self._reveal, self._wave_op, self._label_op, self._btn_op):
             fade.value(now)  # finish fades even when nothing is painted (offscreen)
         self._spring.step(dt)
         self._hover.step(dt)
@@ -636,12 +753,37 @@ class NotchIsland(QWidget):
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802
+        self._hot = None
         self._hover.set(0.0, _HOVER_K, _HOVER_C)
         self._kick()
         super().leaveEvent(event)
 
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pressed = self._button_at(event.position())
+            self._pointer_in = self._pressed is not None
+            self.update()
+        super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
+        # Qt's default would treat it as a second press: one double click, one signal.
+        event.ignore()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        over = self._button_at(event.position())
+        if self._pressed is not None:
+            self._pointer_in = over == self._pressed
+        self._hot = over
+        self.update()
+        super().mouseMoveEvent(event)
+
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         # The island only shows dictation; it never opens Saghi's window.
+        if event.button() == Qt.MouseButton.LeftButton and self._pressed is not None:
+            pressed, self._pressed = self._pressed, None
+            self.update()
+            if self._button_at(event.position()) == pressed:
+                (self.cancel_clicked if pressed == _CANCEL else self.confirm_clicked).emit()
         super().mouseReleaseEvent(event)
 
     # ------------------------------------------------------------ painting
@@ -667,12 +809,17 @@ class NotchIsland(QWidget):
         painter.translate(0, 3 * (1 - reveal))
         gate = _smooth(_clamp((self._spring.x - 0.3) / 0.5, 0.0, 1.0))  # content waits for room
         cx = self.width() / 2
-        body_w = self._notch_w + 2 * _WING
+        body_w = self._body()[1]
 
         wave_alpha = self._wave_op.value(now) * reveal * gate
         if wave_alpha > 0.001:
             painter.setOpacity(vis * wave_alpha)
-            self._paint_wave(painter, QRectF(cx - body_w / 2 + _WAVE_PAD, strip_top + (_STRIP - _WAVE_H) / 2, body_w - 2 * _WAVE_PAD, _WAVE_H), now)
+            self._paint_wave(painter, self._wave_rect(strip_top), now)
+
+        btn_alpha = self._btn_op.value(now) * reveal * gate
+        if btn_alpha > 0.001 and self._buttons_on():
+            painter.setOpacity(vis * btn_alpha)
+            self._paint_buttons(painter, strip_top + _STRIP / 2)
 
         label_alpha = self._label_op.value(now) * reveal * gate
         if label_alpha > 0.001 and self._label:
@@ -710,6 +857,34 @@ class NotchIsland(QWidget):
             color.setAlphaF(edge)
             painter.setBrush(color)
             painter.drawRoundedRect(QRectF(x - _DOT / 2, mid - bh / 2, _DOT, bh), _DOT / 2, _DOT / 2)
+
+    def _paint_buttons(self, painter: QPainter, mid_y: float) -> None:
+        for name, c in self._button_centres().items():
+            down = self._pressed == name and self._pointer_in
+            fill = _CANCEL_FILL if name == _CANCEL else _CONFIRM_FILL
+            colour = fill[2] if down else fill[1] if self._hot == name else fill[0]
+            painter.save()
+            painter.translate(c.x(), mid_y)  # the strip's middle, so they track the opening
+            if down:
+                painter.scale(_BTN_PRESSED_SCALE, _BTN_PRESSED_SCALE)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(colour)
+            painter.drawEllipse(QPointF(0, 0), _BTN / 2, _BTN / 2)
+            glyph = QPainterPath()
+            if name == _CANCEL:
+                ink, stroke, a = _CANCEL_GLYPH, 1.8, 4.25
+                glyph.moveTo(-a, -a)
+                glyph.lineTo(a, a)
+                glyph.moveTo(a, -a)
+                glyph.lineTo(-a, a)
+            else:
+                ink, stroke = _CONFIRM_GLYPH, 2.1
+                glyph.moveTo(-5.1, 0.3)
+                glyph.lineTo(-1.6, 3.8)
+                glyph.lineTo(5.1, -3.6)
+            pen = QPen(ink, stroke, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+            painter.strokePath(glyph, pen)
+            painter.restore()
 
     def _paint_label(self, painter: QPainter, rect: QRectF, now: float) -> None:
         painter.setFont(self._label_font)

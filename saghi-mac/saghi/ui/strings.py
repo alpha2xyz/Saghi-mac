@@ -101,11 +101,22 @@ HISTORY_EXPORT_FILTER = "Text (*.txt)"
 HISTORY_CONFIRM_DELETE_TITLE = "حذف هذا النص؟"
 HISTORY_CONFIRM_DELETE_TEXT = "سيُحذف من السجل نهائيًا ولا يمكن استرجاعه."
 
+HISTORY_RETRY_BUTTON = "أعد التفريغ"
+HISTORY_RETRY_RUNNING = "جارٍ التفريغ…"
+HISTORY_RETRY_SOURCE_LABEL = "إعادة تفريغ"
+HISTORY_RETRY_NO_RECORDING = "ما فيه تسجيل محفوظ لهذا النص"
+HISTORY_RETRY_TOO_LONG = "التسجيل أطول من 5 دقائق"
+HISTORY_RETRY_BUSY = "انتظر لين يخلص الإملاء الحالي"
+HISTORY_RETRY_SAME = "طلع نفس النص، ما أضفنا شيء"
+HISTORY_RETRY_EMPTY = "ما طلع نص من التسجيل"
+HISTORY_RETRY_FAILED = "ما قدرنا نفرّغ التسجيل، جرّب مرة ثانية"
+
 HISTORY_SOURCE_LABELS = {
     "dictation": "إملاء",
     "filejob": "تفريغ ملف",
     "api": isolate_ltr("API"),
     "cli": "سطر الأوامر",
+    "retry": HISTORY_RETRY_SOURCE_LABEL,
 }
 
 
@@ -236,6 +247,9 @@ HOME_HOWTO_TITLE = "طريقة الاستخدام"
 HOME_HOWTO_HOLD_AND_TAP = "اضغط مرة للبدء ومرة للصق، أو اضغط مطولًا وتكلم ثم ارفع"
 HOME_HOWTO_HOLD_ONLY = "اضغط مطولًا وتكلم ثم ارفع"
 HOME_HOWTO_ESC = "إلغاء التسجيل"
+HOME_RECENT_TITLE = "آخر ما أمليته"
+HOME_RECENT_COPY = "نسخ"
+HOME_RECENT_COPIED = "تم النسخ"
 
 def hotkey_symbols(hotkey: str) -> str:
     """'ctrl+alt' -> '⌃⌥', 'vk:49' -> 'Space' (the key-cap text on the Home page)."""
@@ -259,6 +273,37 @@ SETTINGS_HOTKEY_MAX_TWO = "اختصار من مفتاحين كحد أقصى"
 SETTINGS_HOTKEY_BARE_WARNING = "تنبيه: هذا الزر ما راح يكتب وأنت تستخدمه كاختصار"
 SETTINGS_HOTKEY_RESET = "رجوع للافتراضي"
 SETTINGS_HOTKEY_HINT = "اضغطه مرة للبدء ومرة للصق، أو مطوّلًا. Esc يلغي."
+
+# ---- settings: optional extras (all off by default) -------------------
+
+SETTINGS_SECTION_EXTRAS = "ميزات إضافية"
+SETTINGS_FN_LABEL = f"زر {isolate_ltr('Fn')} للإملاء"
+SETTINGS_FN_HINT = f"يشتغل زر {isolate_ltr('Fn')} لحاله، ويبقى اختصارك الأساسي شغال."
+
+
+def _menu_name(name: str) -> str:
+    """An English macOS menu name, kept on one line."""
+    return isolate_ltr(name.replace(" ", "\u00a0"))
+
+
+SETTINGS_FN_WARNING = (
+    f"خل ماك ما يسوي شي مع هذا الزر: افتح {_menu_name('System Settings > Keyboard')} "
+    f"واضبط {_menu_name('Press Globe key to')} على {_menu_name('Do Nothing')}."
+)
+SETTINGS_BAR_LABEL = "شريط التسجيل"
+SETTINGS_BAR_HINT = "ينفتح من النوتش وقت التسجيل، وفيه زر للإلغاء وزر للإنهاء."
+SETTINGS_MUTE_LABEL = "إسكات الأصوات وقت الإملاء"
+SETTINGS_MUTE_HINT = "يكتم صوت الماك وأنت تسجّل، ويرجّعه بعدها."
+SETTINGS_PASTE_LAST_LABEL = "لصق آخر إملاء"
+SETTINGS_PASTE_LAST_HINT = "اختصار يلصق آخر نص أمليته مرة ثانية."
+SETTINGS_PASTE_HOTKEY_LABEL = "اختصار اللصق"
+SETTINGS_PASTE_CONFLICT = "يتعارض مع اختصار الإملاء. اختر اختصارًا ثانيًا."
+SETTINGS_PASTE_RESERVED = "هذا الاختصار يستخدمه الماك. اختر غيره."
+SETTINGS_HOTKEY_CONFLICT_PASTE = "يتعارض مع اختصار اللصق. اختر اختصارًا ثانيًا."
+SETTINGS_RETRY_LABEL = "إعادة التفريغ من السجل"
+SETTINGS_RETRY_HINT = f"تعيد تفريغ التسجيل بالعربي أو الإنجليزي. تحتاج «{SETTINGS_SAVE_RECORDINGS_LABEL}» مفعّل."
+SETTINGS_RECENT_LABEL = "آخر الإملاءات في الرئيسية"
+SETTINGS_RECENT_HINT = "تشوف آخر ثلاث إملاءات، وتنسخ أي واحد بضغطة."
 SETTINGS_LANGUAGE_HINT = "اللغة التي تتكلم بها"
 SETTINGS_CLEANUP_HINT = "حذف كلمات التردد مثل «اممم» و«آه» من النص"
 SETTINGS_AUTOPASTE_HINT = "يُلصق النص مباشرة حيث تكتب، ويبقى أيضًا في الحافظة"
