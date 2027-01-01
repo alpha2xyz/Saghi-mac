@@ -9,7 +9,7 @@ instance, the main window, and the local API server -- all in one process
 There is no Dock icon. Saghi has a menu-bar
 icon (ui/tray.py, the waveform glyph) with a small menu.
 The main window stays hidden at start-up (except on the very first launch)
-and opens when the bar or the menu-bar icon is clicked, or Saghi is
+and opens when the menu-bar icon is clicked, or Saghi is
 launched again; closing it only hides it (MainWindow.closeEvent). The
 process runs until "إنهاء" (quit) is chosen in the menu-bar menu or
 Configuration.
@@ -191,7 +191,6 @@ def build(argv: Optional[list] = None) -> AppContext:
     def _quit() -> None:
         logger.info("Quitting Saghi -- stopping dictation + API server")
         dictation.stop()
-        main_window.history_page.shutdown()
         api_thread.stop()
         # exit(), not quit(): in Qt 6 quit() first asks every window (and
         # macOS) to close, and one refusal silently cancels it -- the old

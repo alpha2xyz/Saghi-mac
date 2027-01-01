@@ -184,11 +184,6 @@ class MainWindow(QMainWindow):
                 changed.connect(self.refresh_badges)
 
         self.settings_page.history_cleared.connect(self.history_page.refresh)
-        # Optional extra on History: told only when the switch changes.
-        self.history_page.set_retry_context(engine, settings_manager)
-        self._retry_on = False
-        self._apply_page_switches(settings_manager.current)
-        settings_manager.on_change(self._apply_page_switches)
         self.models_page.restart_requested.connect(self.restart_requested.emit)
 
         self.nav.navigated.connect(self.navigate)
@@ -211,11 +206,6 @@ class MainWindow(QMainWindow):
         self._apply_theme()
         self.refresh_badges()
         engine_status.status_changed.connect(self._on_engine_status_changed)
-
-    def _apply_page_switches(self, settings) -> None:
-        if settings.retranscribe_button != self._retry_on:
-            self._retry_on = settings.retranscribe_button
-            self.history_page.set_retry_enabled(self._retry_on)
 
     # ---- sidebar fold ----------------------------------------------------------
 
@@ -249,10 +239,8 @@ class MainWindow(QMainWindow):
             self.set_sidebar_open(not narrow, animate=was_narrow is not None)
 
     def set_dictation_busy_check(self, check) -> None:
-        """`check()` is True while a dictation is recording/processing: meeting
-        imports and History's "transcribe again" wait for it."""
+        """`check()` is True while a dictation is recording/processing: meeting imports wait for it."""
         self.meetings_page.set_busy_check(check)
-        self.history_page.set_busy_check(check)
 
     def restyle(self) -> None:
         """Re-apply the stylesheet after a theme input changed (e.g. the interface font)."""

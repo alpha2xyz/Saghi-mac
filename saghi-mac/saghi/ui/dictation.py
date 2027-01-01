@@ -871,12 +871,6 @@ class DictationController(QObject):
         elif settings.autopaste:
             paste_probe.probe(final_text)  # log-only trial, docs/PASTE_LEARNING.md step 0
 
-        # The recording first, so the history row can name it. A wav that
-        # could not be written leaves the row without a name, not without a row.
-        recording = None
-        if settings.save_recordings and self._pending_audio is not None and self._pending_audio.size:
-            recording = self._save_recording(self._pending_audio)
-
         try:
             history.add_entry(
                 source="dictation",
@@ -886,12 +880,14 @@ class DictationController(QObject):
                 inference_s=result.inference_s,
                 raw_text=result.raw_text,
                 text=result.text,
-                audio_filename=recording,
             )
         except Exception:
             # Same policy as api.py/filejobs.py: a history-write failure
             # doesn't throw away a transcription that already succeeded.
             logger.exception("Failed to save dictation transcript to history")
+
+        if settings.save_recordings and self._pending_audio is not None and self._pending_audio.size:
+            self._save_recording(self._pending_audio)
 
         self._pending_audio = None
         self.indicator.hide_indicator()
@@ -923,8 +919,7 @@ class DictationController(QObject):
             worker.deleteLater()
         self._worker = None
 
-    def _save_recording(self, audio: np.ndarray) -> Optional[str]:
-        """The saved wav's name, or None if it could not be written."""
+    def _save_recording(self, audio: np.ndarray) -> None:
         try:
             paths.ensure_dirs()
             # Millisecond resolution, not just seconds: on a slow machine a
@@ -941,7 +936,5 @@ class DictationController(QObject):
             out_path = paths.recordings_dir() / f"{ts}.wav"
             sf.write(str(out_path), audio, 16000)
             logger.info("Saved dictation recording to %s", out_path)
-            return out_path.name
         except Exception:
             logger.exception("Failed to save dictation recording")
-            return None
