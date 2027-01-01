@@ -612,6 +612,7 @@ class SettingsPage(QWidget):
         self.quick_text_edit.setObjectName("quickText")
         option = self.quick_text_edit.document().defaultTextOption()
         option.setTextDirection(Qt.LayoutDirection.RightToLeft)
+        option.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignAbsolute)
         self.quick_text_edit.document().setDefaultTextOption(option)
         _row.layout().setContentsMargins(0, 10, 0, 6)
         quick_box = QWidget()
