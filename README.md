@@ -69,8 +69,6 @@
 
 ## الاستخدام
 
-> **جديد:** اختيار زر الإملاء (Fn أو زر المايك) والميزات الإضافية تصل مع الإصدار اللي بعد 0.4.0.
-
 1. اضغط داخل أي مكان للكتابة: المتصفح أو Notes أو WhatsApp أو Word أو غيرها.
 2. اضغط الاختصار مرة وتكلّم. الافتراضي هو **Control + Command**. اضغطه مرة ثانية لما تخلص: يُنظّف النص (تُحذف أصوات التردد) ثم يُلصق، ويبقى أيضًا في الحافظة.
 3. أو اضغط الاختصار مطولًا وأنت تتكلم، واتركه لما تخلص، إذا تفضّل هذه الطريقة.
@@ -222,8 +220,6 @@ macOS asks for these the first time you use each feature (System Settings, Priva
 Look for **Saghi** in each list and switch it on. If you see `python3.12` instead, switch that one on.
 
 ## Usage
-
-> **New:** choosing the dictation key (Fn or the mic key) and the extras arrive with the release after 0.4.0.
 
 1. Click into any text field: browser, Notes, WhatsApp, Word, anything.
 2. Tap the shortcut once and speak. The default is **Control + Command**. Tap it again when you are done: the text is cleaned (hesitation sounds removed) and pasted, and it is also kept on the clipboard.

@@ -2,6 +2,17 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2027-01-01 - v0.5.0 released
+**Area:** GitHub release, `README.md`.
+
+- Released on the owner's yes: everything since 0.4.0 (dictation key choice, live typing, recording bar, mute, saved text, microphone fixes). Built from `28662e9`; every workflow step passed, including an Arabic sentence through the installed engine.
+- Built into a draft release first, checked, then published. The workflow fills an existing draft, so notes can be written and files checked before anyone sees them.
+- Checked: checksums of the light archive and the installer, the light archive equals the code on `main`, public links of the installer and the three parts answer. A throwaway 0.4.0 copy updated itself to 0.5.0 from the public release (light update, about 0.5 MB).
+- The owner's Mac was updated from 0.4.0.29 to 0.5.0 with the app's own updater code; the signature verifies and his settings are unchanged.
+- Not checked: a fresh install from the public release on a second Mac (the workflow installs the same bundle); the update window's buttons by hand.
+- Release notes: no HTML wrapper, because the update window (Qt markdown) scrambles Arabic text inside a `div`.
+- README: the two "arrives with the next release" lines removed.
+
 ## 2027-01-01 - PR 36 merged and installed (0.4.0.29)
 **Area:** `main`, the owner's Mac, the repository page.
 
