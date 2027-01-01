@@ -2,6 +2,14 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2027-01-01 - One PR for everything, README and docs (branch `feat/batch-2`)
+**Area:** `README.md`, `saghi-mac/packaging/README_AR.md`, `docs/UI_DESIGN.md`, `saghi-mac/dev/screenshots/`.
+
+- The owner asked for batch 1, live typing, the dictation key and the saved text in one PR, in place of PR 35, with the README brought up to date in the same PR.
+- README (Arabic and English): choosing the dictation key, the four extras, two new troubleshooting lines, file transcription from the sidebar; a note says the new parts arrive with the release after 0.4.0. Screenshots redrawn with `dev/grab_screens.py`'s made-up data; new `window-settings-extras.png` and `recording-bar.png`.
+- The packaged guide no longer describes the old coloured indicator, which the app does not have.
+- Merge and install wait for the owner's yes. At install, his trial settings are carried over.
+
 ## 2027-01-01 - Choose the dictation key: Fn, mic key or a custom shortcut (joined into `feat/batch-2`, NOT on main, NOT installed)
 **Area:** new `saghi/mic_key.py`, `dev/test_mic_key.py`; `hotkey_spec.py`, `hotkey_labels.py`, `settings.py`, `ui/dictation.py`, `ui/settings_page.py`, `ui/strings.py`, `dev/test_batch1_integration.py`.
 

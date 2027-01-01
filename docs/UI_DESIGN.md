@@ -85,7 +85,7 @@ Settings (foot of the sidebar, opens a short list):
 
 | Key | Title | Holds |
 |---|---|---|
-| `settings.dictation` | الإملاء | shortcut, microphone, language, sound, paste, recordings |
+| `settings.dictation` | الإملاء | dictation key, microphone, language, sound, paste, recordings; then the optional extras, all off by default |
 | `settings.text` | النص | cleanup, rephrase |
 | `settings.models` | النماذج | transcription model, minutes model |
 | `settings.app` | التطبيق | login item, history retention, updates, quit |

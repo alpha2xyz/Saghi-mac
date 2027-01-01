@@ -69,20 +69,37 @@
 
 ## الاستخدام
 
+> **جديد:** اختيار زر الإملاء (Fn أو زر المايك) والميزات الإضافية تصل مع الإصدار اللي بعد 0.4.0.
+
 1. اضغط داخل أي مكان للكتابة: المتصفح أو Notes أو WhatsApp أو Word أو غيرها.
 2. اضغط الاختصار مرة وتكلّم. الافتراضي هو **Control + Command**. اضغطه مرة ثانية لما تخلص: يُنظّف النص (تُحذف أصوات التردد) ثم يُلصق، ويبقى أيضًا في الحافظة.
 3. أو اضغط الاختصار مطولًا وأنت تتكلم، واتركه لما تخلص، إذا تفضّل هذه الطريقة.
 4. اضغط **Esc** في أي وقت لإلغاء التسجيل.
 
-**أي اختصار تبيه.** من الإعدادات ثم الإملاء، اضغط على مربع الاختصار ثم اضغط الزر أو الزرين اللي تبيهم: زر واحد (مثل **§** أو **F5**، أو زر **Option** اليمين لحاله)، أو زرين تعديل، أو زر تعديل مع زر عادي (مثل **Command + Space**). الزر الواحد اللي يكتب حرفًا عادةً لا يكتبه وصاغي يستخدمه اختصارًا. ويمكنك إطفاء "الضغط مرة يبدأ ويوقف" إذا تبي الضغط المطوّل فقط.
+**اختر زر الإملاء.** من الإعدادات ثم الإملاء ثم **زر الإملاء**. يشتغل زر واحد في كل وقت:
 
-من **الإعدادات ثم التطبيق ثم تفريغ ملف صوتي** تفرّغ ملفات الصوت والفيديو (WAV وMP3 وM4A وAAC وFLAC وOGG وMP4). تُعالج الملفات الطويلة على أجزاء آمنة ويُحفظ التقدم، فإذا توقفت المهمة تكمل من حيث توقفت. يمكنك التصدير كنص عادي أو SRT أو WebVTT.
+- **زر اللغة (Fn)** لحاله. يبقى Fn مع أي زر ثاني مثل ما هو. خل macOS ما يسوي شي مع هذا الزر: من System Settings ثم Keyboard، اضبط **Press Globe key to** على **Do Nothing**.
+- **زر المايك (F5)** لحاله، بدل إملاء Apple وSiri. يبقى Fn مع F5 مثل ما هو، ويرجع الزر لأصله إذا قفلت صاغي.
+- **اختصار تختاره:** اضغط على مربع الاختصار ثم اضغط الزر أو الزرين اللي تبيهم: زر واحد (مثل **§**، أو زر **Option** اليمين لحاله)، أو زرين تعديل، أو زر تعديل مع زر عادي (مثل **Command + Space**). الزر الواحد اللي يكتب حرفًا عادةً لا يكتبه وصاغي يستخدمه اختصارًا. ويمكنك إطفاء "الضغط مرة يبدأ ويوقف" إذا تبي الضغط المطوّل فقط.
+
+### ميزات إضافية
+
+كلها مطفأة في البداية، ولكل وحدة مفتاحها في **الإعدادات ثم الإملاء ثم ميزات إضافية**، وكلها تشتغل بدون إنترنت:
+
+- **الكتابة أثناء الكلام:** ينكتب كلامك عند المؤشر وأنت تتكلم، ويتصحح لما تنهي. تحتاج **اللصق التلقائي** مفعّل. إذا حرّكت المؤشر وأنت تتكلم توقف، ويبقى النص الكامل في الحافظة. والتطبيقات اللي ما تدعمها ينلصق فيها النص كامل في النهاية.
+- **شريط التسجيل:** شريط صغير يطفو أسفل الشاشة وقت التسجيل، فيه زر للإلغاء وزر للإنهاء.
+- **إسكات الأصوات وقت الإملاء:** يكتم صوت الماك وأنت تسجّل، ويرجّعه بعدها.
+- **نص محفوظ بضغطتين:** اضغط زر الإملاء مرتين بسرعة وينكتب نص كتبته من قبل، مثل توقيعك، بدل التسجيل.
+
+<p align="center"><img src="saghi-mac/dev/screenshots/recording-bar.png" width="260" alt="شريط التسجيل: إلغاء، وموجة صوتك، وإنهاء"></p>
+
+من صفحة **تفريغ ملف** في الشريط الجانبي تفرّغ ملفات الصوت والفيديو (WAV وMP3 وM4A وAAC وFLAC وOGG وMP4). تُعالج الملفات الطويلة على أجزاء آمنة ويُحفظ التقدم، فإذا توقفت المهمة تكمل من حيث توقفت. يمكنك التصدير كنص عادي أو SRT أو WebVTT.
 
 صفحة **السجل** تحفظ ما أمليته. يمكنك البحث فيه، ونسخ نص، وتصديره كملف نصي، وحذف نص واحد، أو مسح السجل كله من الإعدادات ثم التطبيق. ويمكن للإعدادات أيضًا حذف النصوص الأقدم من 7 أو 30 أو 90 يومًا تلقائيًا.
 
 ### أيقونة شريط القوائم
 
-أيقونة الموجة حقت صاغي تجلس في شريط القوائم. وأنت تملي تتحرك الموجة، ولما صاغي يكتب تكمّل حركتها، وبعدها ترجع ثابتة. النوتش يبقى مقفول وفاضي للتطبيقات الثانية، والضغط عليه ما يسوي شي لصاغي. افتح نافذة صاغي من أيقونته في شريط القوائم.
+أيقونة الموجة حقت صاغي تجلس في شريط القوائم. وأنت تملي تتحرك الموجة، ولما صاغي يكتب تكمّل حركتها، وبعدها ترجع ثابتة. افتح نافذة صاغي من أيقونته في شريط القوائم.
 
 لصاغي أصوات خفيفة خاصة به عند بدء التسجيل وإيقافه وإلغائه (يمكنك إطفاؤها).
 
@@ -93,7 +110,7 @@
 - **تفريغ ملف:** حوّل أي ملف صوت إلى نص.
 - **السجل:** كل ما أمليته، مع البحث.
 - **القاموس:** كلمات تبغى صاغي يكتبها دائمًا بطريقتك. إذا صحّحت كلمة في اجتماع تطلع هنا كاقتراح، تعتمدها مرة وتتطبق في كل مكان.
-- **الإعدادات** مقسمة إلى **الإملاء** (الاختصار، الضغط مرة يبدأ ويوقف، الميكروفون، اللغة، الأصوات، اللصق التلقائي)، و**النص** (مستوى التنظيف، وإعادة الصياغة الاختيارية)، و**النماذج** (نموذج الكلام: **صاغي السريع** وهو الافتراضي، حوالي 3 ثواني لكل دقيقة كلام، أو **صاغي الكامل** الأقرب للنموذج الأصلي، حوالي 4 ثواني؛ كلاهما نسخة GGUF مضغوطة Q6_K وQ8_0؛ والنموذج المحلي اللي يكتب المحضر)، و**التطبيق** (التشغيل عند بدء الجهاز، الخط، السجل، التحديثات، إنهاء صاغي). `Cmd+,` يفتح الإعدادات.
+- **الإعدادات** مقسمة إلى **الإملاء** (زر الإملاء، الضغط مرة يبدأ ويوقف، الميكروفون وفحصه، اللغة، الأصوات، اللصق التلقائي، الميزات الإضافية)، و**النص** (مستوى التنظيف، وإعادة الصياغة الاختيارية)، و**النماذج** (نموذج الكلام: **صاغي السريع** وهو الافتراضي، حوالي 3 ثواني لكل دقيقة كلام، أو **صاغي الكامل** الأقرب للنموذج الأصلي، حوالي 4 ثواني؛ كلاهما نسخة GGUF مضغوطة Q6_K وQ8_0؛ والنموذج المحلي اللي يكتب المحضر)، و**التطبيق** (التشغيل عند بدء الجهاز، الخط، السجل، التحديثات، إنهاء صاغي). `Cmd+,` يفتح الإعدادات.
 
 في الشريط الجانبي نقطة زرقاء **محلي، بدون إنترنت** ونقطة خضراء **جاهز للإملاء**. إغلاق النافذة يخفيها فقط، ويبقى صاغي شغّال في شريط القوائم. ولا توجد أيقونة في الـ Dock.
 
@@ -102,6 +119,8 @@
 ## حل المشكلات
 
 - **الاختصار ما يشتغل:** فعّل Saghi في Input Monitoring، ثم أعد تشغيل صاغي.
+- **زر Fn يفتح الرموز التعبيرية أو يغيّر اللغة:** اضبط **Press Globe key to** على **Do Nothing** من System Settings ثم Keyboard.
+- **يبدأ صاغي وتطبيق إملاء ثاني مع بعض:** تطبيقان يستخدمان نفس الزر. أقفل الثاني، أو اختر زرًا ثانيًا لصاغي.
 - **النص ما ينلصق:** فعّل Saghi في Accessibility. النص يبقى في الحافظة، فتقدر تلصقه بـ Cmd+V.
 - **ما يسمع صوتك:** فعّل Saghi في Microphone، واختر الميكروفون الصحيح من الإعدادات ثم الإملاء.
 - **مشكلة ثانية:** افتح [Issue](https://github.com/alpha2xyz/Saghi-mac/issues) أو اسأل في [Discussions](https://github.com/alpha2xyz/Saghi-mac/discussions).
@@ -204,20 +223,39 @@ Look for **Saghi** in each list and switch it on. If you see `python3.12` instea
 
 ## Usage
 
+> **New:** choosing the dictation key (Fn or the mic key) and the extras arrive with the release after 0.4.0.
+
 1. Click into any text field: browser, Notes, WhatsApp, Word, anything.
 2. Tap the shortcut once and speak. The default is **Control + Command**. Tap it again when you are done: the text is cleaned (hesitation sounds removed) and pasted, and it is also kept on the clipboard.
 3. Or hold the shortcut while you speak and let go to finish, if you prefer push-to-talk.
 4. Press **Esc** at any time to throw the recording away.
 
-**Any shortcut you like.** In Settings, Dictation, click the shortcut box and press the key or keys you want: one key (for example **§** or **F5**, or the right **Option** key alone), two modifiers, or a modifier plus a key (for example **Command + Space**). A one-key shortcut that normally types a character is kept from typing while Saghi uses it. Tap-to-toggle can be switched off if you only want hold-to-talk.
+**Choose the dictation key.** In Settings, Dictation, **dictation key** (زر الإملاء). One key works at a time:
 
-Open **Settings, App, Transcribe an audio file** to transcribe audio or video files (WAV, MP3, M4A, AAC, FLAC, OGG, MP4). Long files are processed in safe chunks and progress is saved, so a stopped job resumes where it left off. You can export plain text, SRT or WebVTT.
+- **Fn** alone. Fn together with any other key stays as it is. Tell macOS to leave the key alone: in System Settings, Keyboard, set **Press Globe key to** to **Do Nothing**.
+- **The mic key (F5)** alone, instead of Apple dictation and Siri. Fn+F5 stays F5, and the key goes back to normal when you quit Saghi.
+- **Your own shortcut:** click the shortcut box and press the key or keys you want: one key (for example **§**, or the right **Option** key alone), two modifiers, or a modifier plus a key (for example **Command + Space**). A one-key shortcut that normally types a character is kept from typing while Saghi uses it. Tap-to-toggle can be switched off if you only want hold-to-talk.
+
+### Extras
+
+All off at first, each with its own switch under **Settings, Dictation, extras** (ميزات إضافية), and all offline:
+
+- **Live typing:** your words appear at the cursor while you speak and are corrected when you finish. It needs **auto-paste**. If you move the cursor while speaking it stops, and the full text stays on the clipboard. In apps that do not support it, the whole text is pasted at the end.
+- **Recording bar:** a small bar that floats near the bottom of the screen while you record, with a cancel and a finish button.
+- **Mute while dictating:** mutes the Mac while you record and brings the sound back afterwards.
+- **Saved text on a double tap:** tap the dictation key twice quickly to paste a text you wrote beforehand, such as your signature, instead of recording.
+
+<p align="center"><img src="saghi-mac/dev/screenshots/recording-bar.png" width="260" alt="The recording bar: cancel, your voice as a waveform, finish"></p>
+
+![Saghi-mac extras](saghi-mac/dev/screenshots/window-settings-extras.png)
+
+Open **File transcription** (تفريغ ملف) in the sidebar to transcribe audio or video files (WAV, MP3, M4A, AAC, FLAC, OGG, MP4). Long files are processed in safe chunks and progress is saved, so a stopped job resumes where it left off. You can export plain text, SRT or WebVTT.
 
 The **History** page keeps what you dictated. You can search it, copy, export an entry as a text file, delete one entry, or clear everything from Settings, App. Settings can also delete entries older than 7, 30 or 90 days automatically.
 
 ### The menu-bar icon
 
-Saghi's waveform icon sits in the menu bar. While you dictate the waveform moves; while Saghi writes it keeps moving; then it goes still again. The notch stays closed and free for other apps, and clicking it does nothing for Saghi. Open Saghi's window from the menu-bar icon.
+Saghi's waveform icon sits in the menu bar. While you dictate the waveform moves; while Saghi writes it keeps moving; then it goes still again. Open Saghi's window from the menu-bar icon.
 
 Saghi plays soft sounds when recording starts, stops, or is thrown away (you can turn them off): a short rising ding to start and a warm two-note chime to stop.
 
@@ -230,7 +268,7 @@ Saghi plays soft sounds when recording starts, stops, or is thrown away (you can
 - **File transcription:** turn any audio file into text.
 - **History:** everything you dictated, searchable.
 - **Dictionary:** words Saghi should always write your way. When you correct a word in a meeting, it shows up here as a suggestion; approve it once and it applies everywhere.
-- **Settings,** split into **Dictation** (shortcut, tap-to-toggle, microphone, language, sounds, auto-paste), **Text** (clean-up level, optional rewrite), **Models** (the speech model: **Saghi Fast**, the default, about 3 seconds per minute of speech, or **Saghi Full**, closer to the original model, about 4 seconds; both are GGUF quantizations, Q6_K and Q8_0; and the local model that writes minutes) and **App** (launch at login, font, history, updates, quit). `Cmd+,` opens Settings.
+- **Settings,** split into **Dictation** (dictation key, tap-to-toggle, microphone and its test, language, sounds, auto-paste, extras), **Text** (clean-up level, optional rewrite), **Models** (the speech model: **Saghi Fast**, the default, about 3 seconds per minute of speech, or **Saghi Full**, closer to the original model, about 4 seconds; both are GGUF quantizations, Q6_K and Q8_0; and the local model that writes minutes) and **App** (launch at login, font, history, updates, quit). `Cmd+,` opens Settings.
 
 ![Saghi-mac meeting minutes](saghi-mac/dev/screenshots/window-meeting.png)
 
@@ -241,6 +279,8 @@ Your data lives in `~/Library/Application Support/Saghi/`. A local API listens o
 ## Troubleshooting
 
 - **The shortcut does nothing:** switch Saghi on in Input Monitoring, then restart Saghi.
+- **Fn opens the emoji picker or changes the language:** set **Press Globe key to** to **Do Nothing** in System Settings, Keyboard.
+- **Saghi and another dictation app start together:** both use the same key. Quit the other app, or choose another key for Saghi.
 - **The text is not pasted:** switch Saghi on in Accessibility. The text is still on the clipboard: press Cmd+V.
 - **Saghi does not hear you:** switch Saghi on in Microphone and pick the right microphone in Settings, Dictation.
 - **Anything else:** open an [issue](https://github.com/alpha2xyz/Saghi-mac/issues) or ask in [Discussions](https://github.com/alpha2xyz/Saghi-mac/discussions).
