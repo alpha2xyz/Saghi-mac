@@ -2,6 +2,18 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2027-01-01 - PR 36 merged and installed (0.4.0.29)
+**Area:** `main`, the owner's Mac, the repository page.
+
+- PR 36 merged on the owner's yes after GitHub's tests passed. Installed from `origin/main` with `dev/install_local.sh --restart`; the signature verifies and the installed files match `main`.
+- His trial settings were carried over with Saghi stopped, after a backup beside `settings.json`: mic key, saved text, live typing, recording bar, mute. Automatic update checks stay on, as before.
+- Checked on the installed copy: the mic key mapping is active, and a synthetic double tap of the key opened the microphone and pasted the saved text into TextEdit.
+- Not checked on the installed copy: dictating real speech, live typing and mute. All three were checked on the trial copy, which ran the same code.
+- Still open: a keyboard connected after Saghi started, Bluetooth outputs.
+- Repository page: topic `notch` removed, since the bar no longer uses the notch.
+- Deleted: branches `feat/batch-2`, `feat/offline-batch-1`, `feat/live-typing`, all fully in `main`. `feat/dictation-key` is in `main` too, but another session's worktree still uses it.
+- Next: the dictionary learns from corrections made after a paste. The README says the new parts arrive with the release after 0.4.0; that release is the owner's decision.
+
 ## 2027-01-01 - One PR for everything, README and docs (branch `feat/batch-2`)
 **Area:** `README.md`, `saghi-mac/packaging/README_AR.md`, `docs/UI_DESIGN.md`, `saghi-mac/dev/screenshots/`.
 
