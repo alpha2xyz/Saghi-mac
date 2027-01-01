@@ -2,6 +2,49 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2027-01-01 - One PR for everything, README and docs (branch `feat/batch-2`)
+**Area:** `README.md`, `saghi-mac/packaging/README_AR.md`, `docs/UI_DESIGN.md`, `saghi-mac/dev/screenshots/`.
+
+- The owner asked for batch 1, live typing, the dictation key and the saved text in one PR, in place of PR 35, with the README brought up to date in the same PR.
+- README (Arabic and English): choosing the dictation key, the four extras, two new troubleshooting lines, file transcription from the sidebar; a note says the new parts arrive with the release after 0.4.0. Screenshots redrawn with `dev/grab_screens.py`'s made-up data; new `window-settings-extras.png` and `recording-bar.png`.
+- The packaged guide no longer describes the old coloured indicator, which the app does not have.
+- Merge and install wait for the owner's yes. At install, his trial settings are carried over.
+
+## 2027-01-01 - Choose the dictation key: Fn, mic key or a custom shortcut (joined into `feat/batch-2`, NOT on main, NOT installed)
+**Area:** new `saghi/mic_key.py`, `dev/test_mic_key.py`; `hotkey_spec.py`, `hotkey_labels.py`, `settings.py`, `ui/dictation.py`, `ui/settings_page.py`, `ui/strings.py`, `dev/test_batch1_integration.py`.
+
+- Settings > Dictation > "dictation key" is now one list: Fn, mic key (F5 without Fn), or a shortcut the user records. It replaces the Fn switch under "extras". New setting `mic_key`; `fn_key` and `hotkey` keep their meaning.
+- The mic key does not send F5: the keyboard turns it into the "voice command" consumer key (checked in this Mac's keyboard map), which opens Apple dictation or Siri. While it is chosen, Saghi maps it to F18 with `hidutil` and listens for F18. Fn+F5 stays F5. In memory only: given back on quit, on "dictation off" and when another key is chosen; a marker file undoes it after a crash. Other mappings the user has are kept.
+- Saved text on a double tap (settings `quick_text_enabled`, `quick_text`, off by default): a second press within 0.6 s of the first drops the recording and pastes the user's own text when the key is released. Works with Fn, the mic key and a custom shortcut, and with "tap to start" on or off. Side effect: a recording stopped within 0.6 s is replaced by the text.
+- Suite with the installed app's Python: 46 of 47 pass; `test_gui_apiserver` fails only because the running Saghi holds the API port. `test_paste_unit`, `test_e2e_dictation`, `test_dictation_flow` not run. Real `hidutil` on and off checked on the owner's Mac.
+- The owner pressed the real mic key on the trial copy: it records and transcribes. At his request the emoji on Home became Apple's own microphone symbol beside "F5"; the menu names the key in words.
+- The owner used the double tap on the trial copy with his own text: it pasted.
+- Not verified: a keyboard connected after Saghi started (the mapping may not reach it until the key is chosen again).
+- Deleted: a login item and a system-wide remap this session had first set up outside the app.
+
+## 2026-12-31 - Batch 2, live typing back (branch `feat/batch-2`, on top of batch 1)
+**Area:** merge of `feat/live-typing`; `livetype.py`, `ui/dictation.py`, `ui/settings_page.py`, `ui/strings.py`, `dev/test_live_typing.py`.
+
+- Live typing joined with the mic fix and batch 1. Its switch ("extras", off by default) needs auto-paste.
+- Fixed: the live text stopped for good as soon as the last typed words were transcribed differently. Replay of 13 long recordings (46 to 104 s) through the real model: before, 9 had a pause over 20 s (one 59 s recording showed 5 of 68 words); after, only the recording with real silence has one. Two new checks fail on the old code.
+- Suite with the installed app's Python: 46 of 47; `test_gui_apiserver` fails only because a running Saghi holds the API port.
+- Next: the owner tries it; then learning from corrections and ready texts.
+
+## 2026-12-31 - Optional features, batch 1 (branch `feat/offline-batch-1`)
+**Area:** new `saghi/system_mute.py`; `hotkey.py`, `hotkey_spec.py`, `hotkey_labels.py`, `settings.py`, `history.py`; `ui/dictation.py`, `app.py`, `mainwindow.py`, `notch.py`, `sounds.py`, `settings_page.py`, `history_page.py`, `home_page.py`, `strings.py`; new tests `test_hotkey_extra`, `test_system_mute`, `test_history_retry`, `test_batch1_integration`, `test_quit_sound`.
+
+- Six features, each with its own switch under Settings > Dictation > "extras", all off by default, all offline: Fn alone as a second dictation key; notch bar with cancel / confirm; mute the Mac while recording; paste the last dictation again (Option+V, changeable); transcribe again from History (Arabic / English); last three dictations on Home.
+- With every switch off: the wav is now written before the history row, and the row stores its name. Saghi's own Cmd+V no longer reaches the hotkey code, keycode 179 (Globe) no longer cancels a hold, and the key listener is re-enabled if macOS disables it. SIGTERM now quits through the normal path (forced after 1.6 s).
+- Sound comes back on every way a recording ends, at the 5 minute cap, on quit, on SIGTERM, and at the next start after a crash (marker file in the data folder).
+- Live on the owner's Mac (branch run from source, throwaway data folder, synthetic key and mouse events, speech from the speakers): Fn tap, Fn hold, main key, confirm and cancel clicks with TextEdit staying in front, Option+V, plain V still types, Fn+arrow does not record, real mute and restore for four endings, retry with the real model, SIGTERM and SIGKILL while muted. All passed.
+- Found: another dictation app that also uses Fn starts at the same time, and with both on the microphone Saghi got empty text. With the other app closed the same speech came out right. Two apps should not share the key.
+- Suite with the installed app's Python: 45 of 46 pass; `test_gui_apiserver` fails only because the running Saghi holds the API port. `test_paste_unit`, `test_e2e_dictation`, `test_dictation_flow` not run.
+- Not verified: a physical Fn press, Bluetooth or unplugged outputs, a frozen UI with the native event loop.
+- Known: an Fn press of about 0.2 to 0.55 s counts as a tap. A retry in the same language gives the same text unless the dictionary or cleanup changed.
+- The owner tried it (from source, 2027-01-01): Fn tap and hold, the bar's buttons and mute all good with a real finger on Fn. Changed after it: Fn now replaces the saved shortcut instead of joining it; the bar floats 2 cm above the bottom of the screen instead of opening from the notch (`ui/notch.py` became `ui/recording_bar.py`).
+- **Deleted at the owner's request, with their tests:** "paste last dictation", "last dictations on Home", "transcribe again" (so `history.py` and `ui/history_page.py` are as on main, and the wav is written after the row as before). The feature list above describes the first version; what remains is Fn, the floating bar and mute.
+- Next: batch 2 (live typing, learning from corrections, ready texts). Batch 3 (large language model) is dropped by the owner's decision.
+
 ## 2026-12-31 - Root cause of the stuck microphone, fixed (PR 34, merged and installed as 0.4.0.7)
 **Area:** `saghi/recorder.py`; new `dev/test_mic_stop_deadlock.py`; `dev/test_mic_devices.py` (its fake stream accepts `finished_callback`).
 
@@ -13,6 +56,21 @@ Newest first. Every session adds an entry before it ends.
 - Merged as PR 34 (CI green) and installed on the owner's Mac as 0.4.0.7 with `install_local.sh --restart`; signature verifies, installed code matches `main`. First three dictations after the restart: no hang; one came back empty (5 s, peak 0.12, about the level of the key click alone in other recordings, so probably no speech; that audio is not kept, so not proven).
 - Deleted: branch `fix/mic-stop-deadlock`, local and remote.
 - Next: watch `saghi.log` for "did not finish" and "did not end by itself". The live-typing trial build on that Mac was replaced, so its switch is gone from Settings until `feat/live-typing` is rebased on this and merged.
+
+## 2026-12-30 - Live typing at the cursor (branch `feat/live-typing`, local only: NOT pushed, NOT released)
+**Area:** `saghi/livetype.py` and `saghi/livetext.py` (new), `ui/dictation.py`, `recorder.py` (`read_since`), `settings.py` (`live_typing`), `ui/settings_page.py`, `ui/strings.py`, `dev/install_branch.sh` (new); test `dev/test_live_typing.py`.
+
+- New switch in Settings, off by default. On: the words two engine runs in a row agree on (minus the newest two) are typed at the cursor while the user talks, same key as always. Off: one paste at the end; the live code never runs.
+- The final text is still the normal transcription of the whole recording. At the end only the part of Saghi's own text that differs is selected, read back and typed over. The full text is always on the clipboard and in the history.
+- Method: key events with Unicode text sent to the target process (`CGEventPostToPid`), so they cannot land in another app and the hotkey listener never sees them. Focus, cursor and own text are read through Accessibility before every step; anything unexpected ends live typing for that take.
+- Fallback to the normal paste: password field, unreadable field, selected text, a field that ignores the keys, Saghi's own window, auto-paste off.
+- Learned: Chromium answers the system-wide focus question with error -25204; asking the front app directly works, so `AXField` does both.
+- Streaming models were not used: the engine transcribes a short take in about 0.3 s, so repeating it is enough.
+- `dev/install_branch.sh <commit>` installs a local commit after the owner's yes and keeps the replaced version; `--undo` puts it back. `install_local.sh` (origin/main only) is unchanged; run it after the merge.
+- Installed on the owner's Mac as 0.4.0.5.1 (signature valid, same signing requirement). 42 Mac tests pass; `test_gui_apiserver.py` (port held by the installed app) and `test_e2e_dictation.py` (opens the mic) were not run. Real apps, with synthetic speech: Notes, WhatsApp, TextEdit, a Chromium page (textarea, contenteditable, ProseMirror editor). 31 saved takes: final text identical.
+- First real use: worked in the Claude desktop app, not elsewhere. Fixed after it: Saghi's own fields were refused; one failed engine run (noise) ended live typing; apps that report no focused field are now asked to show it (`AXManualAccessibility`); Safari-type fields that do not count a trailing space; one word is held back instead of two. The log now names the app when no field is found.
+- The fixed build, with the owner's key, mic and voice: worked to the end in the Claude and Hermes desktop apps. Not tried yet: his own Safari and Chrome.
+- `dev/test_paste_unit.py` used to post a real Cmd+V into the app in front; it no longer does.
 
 ## 2026-12-16 - Stuck mic: red light + give up, restart button, mic test (branch `fix/mic-hang-restart-tray`)
 **Area:** `saghi/ui/dictation.py`, `settings_page.py`, `tray.py`, `app.py`, `mainwindow.py`, `strings.py`; tests `dev/test_mic_devices.py` (section 8), `dev/test_gui_smoke.py`.

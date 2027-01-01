@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import QEasingCurve, QTimer, Qt, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QSize, QTimer, Qt, QVariantAnimation
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -21,7 +22,8 @@ from PySide6.QtWidgets import (
 )
 
 from .. import history
-from . import strings, widgets
+from ..hotkey_spec import MIC_COMBO, active_hotkey
+from . import sf_symbols, strings, widgets
 
 logger = logging.getLogger("saghi.ui.home_page")
 
@@ -84,11 +86,45 @@ class _Stat(QFrame):
         return self._target
 
 
-def _key_cap(text: str) -> QLabel:
-    cap = widgets.label(strings.isolate_ltr(text), "keyCap")
-    cap.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    cap.setMinimumWidth(52)
-    return cap
+class _KeyCap(QLabel):
+    """A key's label; `mic` adds Apple's microphone symbol, as printed on the F5 key."""
+
+    _GLYPH = 16
+    _GAP = 5
+    _INSET = 11  # the border and side padding of #keyCap in theme.py
+
+    def __init__(self, text: str) -> None:
+        super().__init__(text)
+        self.setObjectName("keyCap")
+        self.setMinimumWidth(52)
+        self.set_mic(False)
+
+    def set_mic(self, on: bool) -> None:
+        self.mic = on
+        side = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignAbsolute if on else Qt.AlignmentFlag.AlignHCenter
+        self.setAlignment(side | Qt.AlignmentFlag.AlignVCenter)
+        self.updateGeometry()
+        self.update()
+
+    def sizeHint(self) -> QSize:  # noqa: N802 -- Qt override
+        extra = self._GLYPH + self._GAP if self.mic else 0
+        return super().sizeHint() + QSize(extra, 0)
+
+    minimumSizeHint = sizeHint  # noqa: N815 -- Qt override
+
+    def paintEvent(self, event) -> None:  # noqa: N802 -- Qt override
+        super().paintEvent(event)
+        if not self.mic:
+            return
+        color = self.palette().color(self.foregroundRole())  # follows light / dark
+        glyph = sf_symbols.pixmap("mic", self._GLYPH, color, dpr=self.devicePixelRatioF())
+        painter = QPainter(self)
+        painter.drawPixmap(self._INSET, (self.height() - self._GLYPH) // 2, glyph)
+        painter.end()
+
+
+def _key_cap(text: str) -> _KeyCap:
+    return _KeyCap(strings.isolate_ltr(text))
 
 
 class HomePage(QWidget):
@@ -182,7 +218,9 @@ class HomePage(QWidget):
     # ---- hotkey line -------------------------------------------------------------
 
     def _apply_hotkey(self, s) -> None:
-        self.hotkey_cap.setText(strings.isolate_ltr(strings.hotkey_symbols(s.hotkey)))
+        hotkey = active_hotkey(s)
+        self.hotkey_cap.setText(strings.isolate_ltr(strings.hotkey_symbols(hotkey)))
+        self.hotkey_cap.set_mic(hotkey == MIC_COMBO)
         tap = bool(getattr(s, "tap_to_toggle", True))
         self.hotkey_text.setText(strings.HOME_HOWTO_HOLD_AND_TAP if tap else strings.HOME_HOWTO_HOLD_ONLY)
 

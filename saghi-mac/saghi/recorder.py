@@ -15,7 +15,7 @@ Microphone capture for live dictation (README_AR.md: "تسجيل لحظي من �
   - `cancel()` -- stop capture and discard the buffer (Esc-cancel path).
   - `level() -> (recent_samples, rms)` -- thread-safe tap for the UI's
     waveform: the last ~500ms of captured audio plus its RMS, polled by a
-    ~30fps QTimer in `ui/notch.py`. Cheap (no resampling, no engine
+    ~30fps QTimer in `ui/recording_bar.py`. Cheap (no resampling, no engine
     involvement) so it's safe to call from the Qt main thread at that rate.
 
 Deliberately has ZERO Qt dependency -- same convention as settings.py/
@@ -328,6 +328,19 @@ class Recorder:
             if not self._full_chunks:
                 return np.zeros(0, dtype=np.float32)
             return np.concatenate(self._full_chunks)
+
+    def read_since(self, chunk: int) -> "tuple[np.ndarray, int]":
+        """What was captured from `chunk` on, at 16 kHz, and where to continue (live typing only)."""
+        with self._lock:
+            part, rate = self._full_chunks[chunk:], self._stream_samplerate
+        if not part:
+            return np.zeros(0, dtype=np.float32), chunk
+        raw = np.concatenate(part)
+        if rate != TARGET_SAMPLE_RATE:
+            import soxr
+
+            raw = soxr.resample(raw, rate, TARGET_SAMPLE_RATE).astype(np.float32, copy=False)
+        return raw, chunk + len(part)
 
     def stop(self) -> np.ndarray:
         """

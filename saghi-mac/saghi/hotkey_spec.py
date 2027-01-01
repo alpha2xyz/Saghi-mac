@@ -20,11 +20,22 @@ codes must be written as modifier tokens, not "vk:<n>".
 
 from __future__ import annotations
 
+import sys
 from typing import Optional, Tuple
 
 DEFAULT_HOTKEY = "ctrl+cmd"
 
 ESC_VK = 53
+
+# Fn/Globe as the dictation key (optional). "fn" is an internal combo name for
+# hotkey.py only: it is NOT a shortcut string, parse_hotkey keeps rejecting it.
+FN_COMBO = "fn"
+FN_VK = 63
+# The microphone key (F5 without Fn), also an internal name. mic_key.py makes
+# macOS deliver it as F18, which is what the listener is given.
+MIC_COMBO = "mic"
+MIC_HOTKEY = "vk:79"
+GLOBE_VK = 179  # macOS may also send this keyDown/keyUp for the Globe key
 
 FAMILIES = ("ctrl", "alt", "cmd", "shift")
 
@@ -114,6 +125,26 @@ def normalize_hotkey(value, default: str = DEFAULT_HOTKEY) -> str:
     """The canonical string for a valid shortcut, else `default`."""
     tokens = parse_hotkey(value)
     return "+".join(tokens) if tokens else default
+
+
+def fn_supported() -> bool:
+    """Only macOS reports the Fn key (and only there can the mic key be remapped)."""
+    return sys.platform == "darwin"
+
+
+def active_hotkey(settings) -> str:
+    """The one key that dictates right now: FN_COMBO, MIC_COMBO or the saved shortcut."""
+    if fn_supported():
+        if settings.fn_key:
+            return FN_COMBO
+        if settings.mic_key:
+            return MIC_COMBO
+    return settings.hotkey
+
+
+def listener_combo(settings) -> str:
+    """The shortcut string hotkey.py listens for (Fn is switched on separately)."""
+    return MIC_HOTKEY if active_hotkey(settings) == MIC_COMBO else settings.hotkey
 
 
 def has_plain_key(hotkey: str) -> bool:

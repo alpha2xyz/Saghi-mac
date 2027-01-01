@@ -101,6 +101,7 @@ HISTORY_EXPORT_FILTER = "Text (*.txt)"
 HISTORY_CONFIRM_DELETE_TITLE = "حذف هذا النص؟"
 HISTORY_CONFIRM_DELETE_TEXT = "سيُحذف من السجل نهائيًا ولا يمكن استرجاعه."
 
+
 HISTORY_SOURCE_LABELS = {
     "dictation": "إملاء",
     "filejob": "تفريغ ملف",
@@ -187,11 +188,12 @@ def _format_duration(seconds: float) -> str:
 
 # ---- settings page --------------------------------------------------------
 
-SETTINGS_HOTKEY_LABEL = "الاختصار"
+SETTINGS_HOTKEY_LABEL = "زر الإملاء"
 SETTINGS_MIC_LABEL = "الميكروفون"
 SETTINGS_CLEANUP_LABEL = "مستوى التنظيف"
 SETTINGS_LANGUAGE_LABEL = "لغة التفريغ"
 SETTINGS_AUTOPASTE_LABEL = "اللصق التلقائي"
+SETTINGS_LIVE_TYPING_LABEL = "الكتابة أثناء الكلام"
 SETTINGS_SAVE_RECORDINGS_LABEL = "حفظ التسجيلات"
 SETTINGS_LAUNCH_AT_LOGIN_LABEL = "تشغيل عند بدء الجهاز"
 SETTINGS_WAVEFORM_STYLE_LABEL = "شكل الموجة"
@@ -259,9 +261,39 @@ SETTINGS_HOTKEY_MAX_TWO = "اختصار من مفتاحين كحد أقصى"
 SETTINGS_HOTKEY_BARE_WARNING = "تنبيه: هذا الزر ما راح يكتب وأنت تستخدمه كاختصار"
 SETTINGS_HOTKEY_RESET = "رجوع للافتراضي"
 SETTINGS_HOTKEY_HINT = "اضغطه مرة للبدء ومرة للصق، أو مطوّلًا. Esc يلغي."
+
+# ---- settings: optional extras (all off by default) -------------------
+
+SETTINGS_SECTION_EXTRAS = "ميزات إضافية"
+DICTATION_KEY_FN = f"زر اللغة ({isolate_ltr('Fn')})"
+DICTATION_KEY_MIC = f"زر المايك ({isolate_ltr('F5')})"
+DICTATION_KEY_CUSTOM = "اختصار تختاره"
+SETTINGS_MIC_KEY_NOTE = (
+    f"زر المايك لحاله يشغّل صاغي بدل إملاء Apple وSiri. ومع {isolate_ltr('Fn')} يبقى {isolate_ltr('F5')}. "
+    "يرجع لأصله إذا قفلت صاغي."
+)
+
+
+def _menu_name(name: str) -> str:
+    """An English macOS menu name, kept on one line."""
+    return isolate_ltr(name.replace(" ", "\u00a0"))
+
+
+SETTINGS_FN_WARNING = (
+    f"خل ماك ما يسوي شي مع هذا الزر: افتح {_menu_name('System Settings > Keyboard')} "
+    f"واضبط {_menu_name('Press Globe key to')} على {_menu_name('Do Nothing')}."
+)
+SETTINGS_QUICK_TEXT_LABEL = "نص محفوظ بضغطتين"
+SETTINGS_QUICK_TEXT_HINT = "اضغط زر الإملاء مرتين بسرعة وينكتب نصك المحفوظ بدل التسجيل."
+SETTINGS_QUICK_TEXT_PLACEHOLDER = "اكتب النص هنا، مثل: شكرًا، أو توقيعك"
+SETTINGS_BAR_LABEL = "شريط التسجيل"
+SETTINGS_BAR_HINT = "شريط صغير أسفل الشاشة وقت التسجيل، وفيه زر للإلغاء وزر للإنهاء."
+SETTINGS_MUTE_LABEL = "إسكات الأصوات وقت الإملاء"
+SETTINGS_MUTE_HINT = "يكتم صوت الماك وأنت تسجّل، ويرجّعه بعدها."
 SETTINGS_LANGUAGE_HINT = "اللغة التي تتكلم بها"
 SETTINGS_CLEANUP_HINT = "حذف كلمات التردد مثل «اممم» و«آه» من النص"
 SETTINGS_AUTOPASTE_HINT = "يُلصق النص مباشرة حيث تكتب، ويبقى أيضًا في الحافظة"
+SETTINGS_LIVE_TYPING_HINT = "ينكتب كلامك وأنت تتكلم، ويتصحح لما تنهي. تحتاج «اللصق التلقائي» مفعّل."
 SETTINGS_SOUND_HINT = "صوت خفيف عند بدء التسجيل وعند انتهاء الكتابة"
 SETTINGS_MIC_HINT = "الجهاز الذي يُسجَّل منه صوتك"
 MIC_DISCONNECTED_TEMPLATE = "{name} (غير متصل)"
@@ -330,6 +362,7 @@ HOTKEY_LABELS = {
     "shift+cmd": isolate_ltr("Shift ⇧ + Command ⌘"),
     "ctrl+alt": isolate_ltr("Control ⌃ + Option ⌥"),
     "ctrl+shift": isolate_ltr("Control ⌃ + Shift ⇧"),
+    "mic": f"زر المايك ({isolate_ltr('F5')})",
 }
 
 # ---- OpenRouter rephrase (Phase 6) -----------------------------------------
@@ -356,7 +389,7 @@ def openrouter_test_failure(error: str) -> str:
 
 # ---- live dictation (Phase 5) ---------------------------------------------
 
-# Recording indicator (ui/notch.py). No text is shown during
+# Recording indicator (ui/recording_bar.py). No text is shown during
 # the recording state itself -- just the live waveform, per README_AR.md
 # ("مؤشر صغير جدًا... موجة حقيقية"). Text only appears in the processing/
 # error states below.
@@ -375,12 +408,13 @@ INDICATOR_ERROR_MIC_SILENT_TEMPLATE = "«{name}» لا يرسل صوتًا"
 
 def mic_silent_text(name: str) -> str:
     return INDICATOR_ERROR_MIC_SILENT_TEMPLATE.format(name=name)
+INDICATOR_LIVE_DETACHED = "تغيّر المؤشر: النص الكامل في الحافظة"
 INDICATOR_ERROR_GENERIC = "تعذّر الإملاء"
 
 # Tray menu toggle -- "Enable dictation" (checkable, default on per the task spec).
 TRAY_DICTATION_TOGGLE = "تفعيل الإملاء"
 
-# ---- notch island (ui/notch.py) + menu-bar status ----------------
+# ---- recording bar (ui/recording_bar.py) + menu-bar status ----------------
 
 PILL_READY = "جاهز"
 PILL_LOADING = "جارٍ تحميل النموذج"

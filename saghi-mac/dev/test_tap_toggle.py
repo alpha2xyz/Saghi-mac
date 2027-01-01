@@ -153,7 +153,7 @@ wait_idle()
 check(engine.calls == 1, "exactly one transcription")
 check(rec.stop_calls == 1, "second press's release is ignored (no second stop)")
 check(played == [sounds.START, sounds.STOP], f"start then stop sounds (got {played})")
-check(controller.indicator.state == "hidden" and not controller._busy, "island closes after the paste")
+check(controller.indicator.state == "hidden" and not controller._busy, "bar closes after the paste")
 
 # ---- 2. hold >= 0.35 s stops on release -------------------------------------
 print("--- hold stops on release ---")

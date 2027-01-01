@@ -9,7 +9,7 @@ The icon follows the one status the DictationController publishes (see
 ui/dictation.py, STATUS), so it always agrees with the floating pill:
 
     ready       waveform (full)           template glyph (tinted by macOS)
-    recording   waveform, levels cycling  animated (the notch stays closed)
+    recording   waveform, levels cycling  animated (the recording bar is optional)
     processing  waveform, levels cycling  animated
     loading     hourglass, pulsing        animated
     error       exclamationmark.triangle
@@ -34,6 +34,7 @@ from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
+from ..hotkey_spec import active_hotkey
 from . import sf_symbols, strings
 from .engine_status import EngineStatusBridge
 
@@ -130,7 +131,7 @@ class SaghiTray(QSystemTrayIcon):
         # Which keys to hold -- needs the settings, the hotkey is configurable.
         self._hint_action: Optional[QAction] = None
         if settings_manager is not None:
-            self._hint_action = QAction(strings.hotkey_hint(settings_manager.current.hotkey), menu)
+            self._hint_action = QAction(strings.hotkey_hint(active_hotkey(settings_manager.current)), menu)
             self._hint_action.setEnabled(False)
             menu.addAction(self._hint_action)
             settings_manager.on_change(self._on_settings_changed)
@@ -193,7 +194,7 @@ class SaghiTray(QSystemTrayIcon):
 
     def _on_settings_changed(self, settings) -> None:
         if self._hint_action is not None:
-            self._hint_action.setText(strings.hotkey_hint(settings.hotkey))
+            self._hint_action.setText(strings.hotkey_hint(active_hotkey(settings)))
 
     def show_main_window(self) -> None:
         self._main_window.show()

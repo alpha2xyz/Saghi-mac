@@ -10,7 +10,7 @@ new page is one entry there. Each page widget is also reachable by the name
 its entry gives it (`home_page`, `meetings_page`, ...).
 
 There is no menu-bar icon and no Dock icon: the window is opened from the
-notch island or by launching Saghi again, and closing it only hides it.
+menu bar or by launching Saghi again, and closing it only hides it.
 
 RTL note: the app sets `QApplication.setLayoutDirection(RightToLeft)` once,
 globally, in ui/app.py. Qt then mirrors every QHBoxLayout, so the body is
@@ -301,7 +301,7 @@ class MainWindow(QMainWindow):
             self.status_dot.set_state(state)
 
     def closeEvent(self, event) -> None:  # noqa: N802 -- Qt override naming
-        # Closing the window just hides it: dictation, the notch island and
+        # Closing the window just hides it: dictation, the recording bar and
         # the API server keep running (see ui/app.py).
         event.ignore()
         self.hide()

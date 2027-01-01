@@ -15,6 +15,9 @@ page):
     microphone      str|None  device name, None = system default
     cleanup_level   str   "none" | "light" | "medium", default "light"
     autopaste       bool  default True
+    live_typing     bool  default False -- type the stable words at the cursor
+                                    while the user talks (livetype.py); needs
+                                    autopaste. Off = one paste at the end
     save_recordings bool  default False
     waveform_style  str   "bars" | "line" | "dots" | "pulse", default "bars"
     waveform_color  str   hex color, default "#4A90D9"
@@ -85,6 +88,24 @@ page):
                                     minutes (the «النماذج» page); "" or a model
                                     that is no longer installed = the automatic
                                     pick (llm.detect), i.e. today's behaviour.
+
+    Optional features, every switch off by default:
+
+    fn_key                  bool  default False -- Fn alone is the dictation
+                                    key; the saved hotkey does nothing while
+                                    this is on (macOS only)
+    mic_key                 bool  default False -- the same for the microphone
+                                    key, F5 without Fn (mic_key.py, macOS only);
+                                    fn_key wins if a file has both
+    mute_while_dictating    bool  default False -- mute the Mac's output while
+                                    recording (system_mute.py)
+    recording_bar           bool  default False -- a floating bar with
+                                    cancel / confirm buttons while recording
+    quick_text_enabled      bool  default False -- two quick taps of the
+                                    dictation key type `quick_text` instead of
+                                    recording
+    quick_text              str   default "" -- that text; "" = the switch
+                                    does nothing
 """
 
 from __future__ import annotations
@@ -121,6 +142,7 @@ class Settings:
     microphone: Optional[str] = None
     cleanup_level: str = "light"
     autopaste: bool = True
+    live_typing: bool = False
     save_recordings: bool = False
     waveform_style: str = "bars"
     waveform_color: str = "#4A90D9"
@@ -141,6 +163,12 @@ class Settings:
     gguf_model: str = ""
     gguf_variant: str = "fast"
     minutes_model: str = ""
+    fn_key: bool = False
+    mic_key: bool = False
+    mute_while_dictating: bool = False
+    recording_bar: bool = False
+    quick_text_enabled: bool = False
+    quick_text: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -197,6 +225,7 @@ def _coerce(data: dict) -> Settings:
         s.history_retention_days = int(retention)
     for bool_field in (
         "autopaste",
+        "live_typing",
         "save_recordings",
         "launch_at_login",
         "openrouter_enabled",
@@ -204,9 +233,18 @@ def _coerce(data: dict) -> Settings:
         "tap_to_toggle",
         "auto_check_updates",
         "glass_effect",
+        "fn_key",
+        "mic_key",
+        "mute_while_dictating",
+        "recording_bar",
+        "quick_text_enabled",
     ):
         if not isinstance(getattr(s, bool_field), bool):
             setattr(s, bool_field, getattr(defaults, bool_field))
+    if not isinstance(s.quick_text, str):
+        s.quick_text = defaults.quick_text
+    if s.fn_key:
+        s.mic_key = False
 
     return s
 

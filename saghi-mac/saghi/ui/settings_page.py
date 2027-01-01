@@ -46,11 +46,13 @@ from PySide6.QtWidgets import (
 )
 
 from .. import __version__, history, login_item, openrouter, recorder
+from .. import hotkey as hotkey_module
 from ..hotkey_labels import hotkey_label
 from ..hotkey_spec import (
     DEFAULT_HOTKEY,
     ESC_VK,
     MODIFIER_VK_TO_TOKEN,
+    active_hotkey,
     family_of,
     is_bare_typing_key,
     normalize_hotkey,
@@ -65,6 +67,7 @@ from . import strings, widgets
 logger = logging.getLogger("saghi.ui.settings_page")
 
 _FIELD_WIDTH = 160
+_HINT_MIN_WIDTH = 230
 
 # Modifier order inside a recorded two-modifier shortcut (matches the presets:
 # "ctrl+cmd", "alt+cmd", "shift+cmd", "ctrl+alt", "ctrl+shift").
@@ -367,11 +370,29 @@ class SettingsPage(QWidget):
         hotkey_col = QVBoxLayout(hotkey_box)
         hotkey_col.setContentsMargins(0, 0, 0, 0)
         hotkey_col.setSpacing(4)
-        hotkey_col.addWidget(self.hotkey_recorder)
+        self.key_combo = QComboBox()
+        for value, text in (
+            ("fn", strings.DICTATION_KEY_FN),
+            ("mic", strings.DICTATION_KEY_MIC),
+            ("custom", strings.DICTATION_KEY_CUSTOM),
+        ):
+            self.key_combo.addItem(text, value)
+        self._set_combo_by_data(self.key_combo, "fn" if s.fn_key else "mic" if s.mic_key else "custom", 2)
+        hotkey_col.addWidget(self.key_combo)
+        hotkey_col.addWidget(self.hotkey_recorder, 0, Qt.AlignmentFlag.AlignHCenter)
         hotkey_col.addWidget(self.hotkey_reset_btn, 0, Qt.AlignmentFlag.AlignHCenter)
         hotkey_col.addWidget(self.hotkey_note)
         self._refresh_hotkey_widgets()
-        dictation.add_row(strings.SETTINGS_HOTKEY_LABEL, hotkey_box, strings.SETTINGS_HOTKEY_HINT)
+        key_row = dictation.add_row(strings.SETTINGS_HOTKEY_LABEL, hotkey_box, strings.SETTINGS_HOTKEY_HINT)
+        self.fn_warning = widgets.label(strings.SETTINGS_FN_WARNING, "warningText", wrap=True)
+        self.mic_key_note = widgets.label(strings.SETTINGS_MIC_KEY_NOTE, "rowHint", wrap=True)
+        key_texts = key_row.layout().itemAt(0).layout()
+        for note in (self.fn_warning, self.mic_key_note):
+            key_texts.addWidget(note)
+        key_texts.insertStretch(0)  # keep title and hint together beside the taller recorder
+        key_texts.addStretch()
+        self.key_combo.currentIndexChanged.connect(self._on_key_choice)
+        self._refresh_key_notes()
 
         # Bound like every other bool; getattr keeps the page working with a
         # Settings object that predates the field.
@@ -419,6 +440,7 @@ class SettingsPage(QWidget):
         dictation.add_row(strings.SETTINGS_SAVE_RECORDINGS_LABEL, self.save_rec_check, strings.SETTINGS_SAVE_RECORDINGS_HINT)
 
         col_dictation.addWidget(dictation)
+        col_dictation.addWidget(widgets.section(strings.SETTINGS_SECTION_EXTRAS, self._build_extras(s)))
 
         # ---- النص ------------------------------------------------------------
         ai = widgets.SettingsCard()
@@ -561,6 +583,88 @@ class SettingsPage(QWidget):
         """The scrolling widget of one group: "dictation" | "text" | "app"."""
         return self._sections[key]
 
+    # ---- optional extras ----------------------------------------------------
+
+    def _switch_row(self, card, field: str, title: str, hint: str) -> Tuple[QWidget, widgets.ToggleSwitch]:
+        switch = widgets.ToggleSwitch()
+        switch.setChecked(getattr(self._sm.current, field))
+        switch.toggled.connect(lambda v: self._sm.update(**{field: v}))
+        return card.add_row(title, switch, hint), switch
+
+    def _build_extras(self, s) -> widgets.SettingsCard:
+        card = widgets.SettingsCard()
+
+        _row, self.live_typing_check = self._switch_row(
+            card, "live_typing", strings.SETTINGS_LIVE_TYPING_LABEL, strings.SETTINGS_LIVE_TYPING_HINT
+        )
+        _row, self.bar_check = self._switch_row(card, "recording_bar", strings.SETTINGS_BAR_LABEL, strings.SETTINGS_BAR_HINT)
+        _row, self.mute_check = self._switch_row(
+            card, "mute_while_dictating", strings.SETTINGS_MUTE_LABEL, strings.SETTINGS_MUTE_HINT
+        )
+
+        _row, self.quick_text_check = self._switch_row(
+            card, "quick_text_enabled", strings.SETTINGS_QUICK_TEXT_LABEL, strings.SETTINGS_QUICK_TEXT_HINT
+        )
+        self.quick_text_edit = _FocusOutPlainTextEdit()
+        self.quick_text_edit.setPlainText(s.quick_text)
+        self.quick_text_edit.setPlaceholderText(strings.SETTINGS_QUICK_TEXT_PLACEHOLDER)
+        self.quick_text_edit.setFixedHeight(64)
+        self.quick_text_edit.setObjectName("quickText")
+        option = self.quick_text_edit.document().defaultTextOption()
+        option.setTextDirection(Qt.LayoutDirection.RightToLeft)
+        option.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignAbsolute)
+        self.quick_text_edit.document().setDefaultTextOption(option)
+        _row.layout().setContentsMargins(0, 10, 0, 6)
+        quick_box = QWidget()
+        quick_col = QVBoxLayout(quick_box)
+        quick_col.setContentsMargins(0, 0, 0, 10)
+        quick_col.addWidget(self.quick_text_edit)
+        card.layout().addWidget(quick_box)  # same row, so no separator
+        quick_box.setVisible(s.quick_text_enabled)
+        self.quick_text_check.toggled.connect(quick_box.setVisible)
+        # Saved shortly after typing stops, and at once on leaving the box.
+        self._quick_text_timer = QTimer(self)
+        self._quick_text_timer.setSingleShot(True)
+        self._quick_text_timer.setInterval(400)
+        self._quick_text_timer.timeout.connect(self._save_quick_text)
+        self.quick_text_edit.textChanged.connect(self._quick_text_timer.start)
+        self.quick_text_edit.focus_lost.connect(self._save_quick_text)
+
+        # Qt sizes a short wrapped hint as two lines, and the card then gives that
+        # spare line to its last row, splitting title from hint. A minimum width
+        # (still fits the narrowest window) keeps the estimate to one line.
+        for hint in card.findChildren(QLabel, "rowHint"):
+            hint.setMinimumWidth(_HINT_MIN_WIDTH)
+
+        self._sections["dictation"].installEventFilter(self)
+        return card
+
+    def _save_quick_text(self) -> None:
+        self._quick_text_timer.stop()
+        text = self.quick_text_edit.toPlainText()
+        if text != self._sm.current.quick_text:
+            self._sm.update(quick_text=text)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 -- Qt override
+        # This page object is never shown itself: its "dictation" group is.
+        # WindowActivate: coming back from System Settings with the page open.
+        if event.type() in (QEvent.Type.Show, QEvent.Type.WindowActivate) and obj is self._sections.get("dictation"):
+            self._refresh_key_notes()
+        return super().eventFilter(obj, event)
+
+    def _refresh_key_notes(self) -> None:
+        """The Fn warning shows unless macOS is set to do nothing with the Fn / Globe key."""
+        choice = self.key_combo.currentData()
+        self.fn_warning.setVisible(choice == "fn" and hotkey_module.globe_key_action() != 0)
+        self.mic_key_note.setVisible(choice == "mic")
+
+    def _on_key_choice(self, _index: int) -> None:
+        self.hotkey_recorder.cancel_recording()  # a hidden recorder must not keep the hotkey paused
+        choice = self.key_combo.currentData()
+        self._sm.update(fn_key=choice == "fn", mic_key=choice == "mic")
+        self._refresh_hotkey_widgets()
+        self._refresh_key_notes()
+
     # ---- helpers ----------------------------------------------------------
 
     @staticmethod
@@ -607,14 +711,16 @@ class SettingsPage(QWidget):
 
     def _set_hotkey_message(self, text: str) -> None:
         """A message from the recorder, else the "this key will not type" warning."""
-        if not text and is_bare_typing_key(self._sm.current.hotkey):
+        if not text and is_bare_typing_key(active_hotkey(self._sm.current)):
             text = strings.SETTINGS_HOTKEY_BARE_WARNING
         self.hotkey_note.setText(text)
         self.hotkey_note.setVisible(bool(text))
 
     def _refresh_hotkey_widgets(self) -> None:
-        current = self._sm.current.hotkey
-        self.hotkey_reset_btn.setVisible(current != DEFAULT_HOTKEY)
+        # With Fn or the mic key chosen the saved shortcut is kept but inert.
+        custom = not (self._sm.current.fn_key or self._sm.current.mic_key)
+        self.hotkey_recorder.setVisible(custom)
+        self.hotkey_reset_btn.setVisible(custom and self._sm.current.hotkey != DEFAULT_HOTKEY)
         self._set_hotkey_message("")
 
     # ---- mic test -----------------------------------------------------------

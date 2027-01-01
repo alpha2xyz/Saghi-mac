@@ -240,6 +240,13 @@ QPushButton#segment:checked {{
     font-weight: 600;
     color: {t.text};
 }}
+#quickText {{
+    background: {t.hover};
+    border: 1px solid {t.card_border};
+    border-radius: 7px;
+    padding: 4px 6px;
+    color: {t.text};
+}}
 #separator {{
     background: {t.separator};
     border: none;

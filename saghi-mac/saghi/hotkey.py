@@ -2,7 +2,10 @@
 Global press-and-HOLD hotkey detection. The shortcut is any 1 or 2 keys
 (see `hotkey_spec.py` for the string format): a single key, two modifiers, or
 a modifier plus a key. `COMBOS` below lists the original two-modifier presets,
-kept as known-good examples. fn is not reliably hookable.
+kept as known-good examples.
+
+Optionally Fn alone takes the shortcut's place (`FnStateMachine`, macOS only,
+off by default): while it is on, the saved shortcut does nothing.
 
 Two pieces, deliberately separated:
 
@@ -58,11 +61,17 @@ delivery to whatever thread the connected slot's receiver object lives on
 (the same pattern Phase 4's `FileJobWorker` QThread already relies on for
 its `progress`/`finished_ok`/`failed` signals), so no manual lock/queue is
 needed here.
+
+The optional Fn key adds one more thread: its 200 ms timer. The listener's
+`_events_lock` is shared with that timer, so key events and the timer never run
+the state machine at the same time, and "started" is always emitted before
+"ended".
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import sys
 import threading
 from typing import Callable, Dict, FrozenSet, Optional, Tuple
@@ -70,6 +79,9 @@ from typing import Callable, Dict, FrozenSet, Optional, Tuple
 from .hotkey_spec import (
     DEFAULT_HOTKEY,
     ESC_VK,
+    FN_COMBO,
+    FN_VK,
+    GLOBE_VK,
     MODIFIER_VK_TO_TOKEN,
     family_of,
     parse_hotkey,
@@ -94,6 +106,47 @@ DEFAULT_COMBO = DEFAULT_HOTKEY
 # CGEventType values of a key going down / up (Quartz kCGEventKeyDown/Up).
 _KEY_DOWN = 10
 _KEY_UP = 11
+_FLAGS_CHANGED = 12
+# kCGEventTapDisabledByTimeout / ...ByUserInput: macOS switched our tap off.
+_TAP_DISABLED = (0xFFFFFFFE, 0xFFFFFFFF)
+_FLAG_FN = 0x800000  # kCGEventFlagMaskSecondaryFn
+_FLAGS_MODIFIERS = 0x1E0000  # shift | control | option | command
+
+# Fn must be held alone this long before a press-and-hold dictation starts.
+FN_HOLD_DELAY_S = 0.2
+
+_logged: set = set()
+
+
+def _log_once(where: str) -> None:
+    """Call from an `except` block: log that failure the first time only."""
+    if where not in _logged:
+        _logged.add(where)
+        logger.warning("Hotkey: %s failed (logged once)", where, exc_info=True)
+
+
+def globe_key_action() -> Optional[int]:
+    """
+    macOS "Press Globe key to:" (AppleFnUsageType in com.apple.HIToolbox):
+    0 = do nothing; None = never set (or not readable, or not a Mac). Read only.
+    """
+    if sys.platform != "darwin":
+        return None
+    try:
+        from CoreFoundation import CFPreferencesAppSynchronize, CFPreferencesCopyAppValue
+
+        CFPreferencesAppSynchronize("com.apple.HIToolbox")  # see a change made while we run
+        value = CFPreferencesCopyAppValue("AppleFnUsageType", "com.apple.HIToolbox")
+        return None if value is None else int(value)
+    except Exception:  # noqa: BLE001
+        _log_once("reading the Globe key setting")
+        return None
+
+
+def _thread_timer(delay: float, fn: Callable[[], None]):
+    timer = threading.Timer(delay, fn)
+    timer.daemon = True
+    return timer
 
 
 # macOS virtual key codes of pynput's named keys, looked up by NAME so the
@@ -131,7 +184,14 @@ class HotkeyStateMachine:
     it calls the optional callbacks synchronously, on whatever thread called
     handle_press/handle_release. Keys are identified by virtual key code, so
     this class needs no pynput import.
+
+    `HotkeyStateMachine("fn", ...)` builds an `FnStateMachine`.
     """
+
+    def __new__(cls, combo: str = DEFAULT_COMBO, *args, **kwargs):
+        if cls is HotkeyStateMachine and combo == FN_COMBO:
+            cls = FnStateMachine
+        return object.__new__(cls)
 
     def __init__(
         self,
@@ -198,6 +258,10 @@ class HotkeyStateMachine:
         The settings page pauses the shortcut while it records a new one.
         """
         self._paused = bool(paused)
+        self.reset()
+
+    def reset(self) -> None:
+        """Forget what is held, silently."""
         self._held.clear()
         self._holding = False
         self._cancelled_this_hold = False
@@ -328,6 +392,144 @@ class HotkeyStateMachine:
                 self.on_hold_ended()
 
 
+class FnStateMachine(HotkeyStateMachine):
+    """
+    Fn alone as the dictation key. Nothing is emitted on key-down:
+
+      - still held alone after 200 ms -> hold_started; release -> hold_ended;
+      - released sooner, nothing else touched -> hold_started then hold_ended
+        at once (the controller reads that as a tap);
+      - another key first -> this press emits nothing at all (Fn+Delete,
+        Fn+arrows); another key after the start -> cancelled.
+
+    Feed it every key (Fn is vk 63). It never suppresses anything.
+    """
+
+    def __init__(
+        self,
+        combo: str = FN_COMBO,
+        on_hold_started: Optional[Callable[[], None]] = None,
+        on_hold_ended: Optional[Callable[[], None]] = None,
+        on_cancelled: Optional[Callable[[], None]] = None,
+        on_escape: Optional[Callable[[], None]] = None,
+        timer_factory: Optional[Callable] = None,
+        lock=None,
+    ) -> None:
+        self._timer_factory = timer_factory or _thread_timer
+        self._lock = lock if lock is not None else threading.RLock()
+        self._timer = None
+        self._generation = 0
+        self._down = False  # Fn is physically down
+        self._dead = False  # ... and this press must do nothing (more)
+        self._others: set = set()  # vks of the other keys that are down
+        super().__init__(combo, on_hold_started, on_hold_ended, on_cancelled, on_escape)
+
+    def set_combo(self, combo: str) -> None:
+        if combo != FN_COMBO:
+            raise ValueError(f"Invalid hotkey combo: {combo!r}")
+        self._combo_name = FN_COMBO
+        self.reset()
+
+    @property
+    def needs_intercept(self) -> bool:
+        return False
+
+    def should_suppress(self, vk: int, is_down: bool) -> bool:
+        return False
+
+    def reset(self) -> None:
+        with self._lock:
+            self._cancel_timer()
+            self._down = False
+            self._dead = False
+            self._holding = False
+            self._others.clear()
+
+    def forget_released(self, is_down: Callable[[int], bool]) -> None:
+        """Drop keys whose release never reached us (`is_down(vk)`: physical state)."""
+        with self._lock:
+            self._others = {vk for vk in self._others if is_down(vk)}
+
+    def _cancel_timer(self) -> None:
+        # The generation makes a timer that already fired (and waits on the
+        # lock) do nothing.
+        self._generation += 1
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
+    def _start(self) -> None:
+        if self.on_hold_started:
+            self.on_hold_started()
+
+    def _on_timer(self, generation: int) -> None:
+        try:
+            with self._lock:
+                if generation != self._generation or not self._down or self._dead or self._paused:
+                    return
+                self._timer = None
+                self._holding = True
+                logger.debug("Fn: hold started")
+                self._start()
+        except Exception:  # noqa: BLE001
+            _log_once("the Fn timer")
+
+    def handle_press(self, key) -> None:
+        with self._lock:
+            if self._paused:
+                return
+            vk = _vk_of_key(key)
+            if vk == GLOBE_VK:
+                return
+            if vk == FN_VK:
+                if self._down:
+                    return
+                self._down = True
+                self._dead = bool(self._others)
+                if not self._dead:
+                    self._cancel_timer()
+                    generation = self._generation
+                    self._timer = self._timer_factory(FN_HOLD_DELAY_S, lambda: self._on_timer(generation))
+                    self._timer.start()
+                return
+            if vk is not None and vk != ESC_VK:
+                self._others.add(vk)
+            if not self._down or self._dead:
+                return
+            if self._holding:
+                self._dead = True
+                self._holding = False
+                logger.debug("Fn: hold cancelled")
+                if self.on_cancelled:
+                    self.on_cancelled()
+            else:
+                self._dead = True
+                self._cancel_timer()
+
+    def handle_release(self, key) -> None:
+        with self._lock:
+            if self._paused:
+                return
+            vk = _vk_of_key(key)
+            if vk != FN_VK:
+                self._others.discard(vk)
+                return
+            if not self._down:
+                return
+            self._down = False
+            self._cancel_timer()
+            if self._holding:
+                self._holding = False
+                logger.debug("Fn: hold ended")
+            elif not self._dead:
+                logger.debug("Fn: tap")
+                self._start()
+            else:
+                return
+            if self.on_hold_ended:
+                self.on_hold_ended()
+
+
 def make_intercept(state: HotkeyStateMachine, get_vk: Callable[[object], int]):
     """
     The `darwin_intercept` callback for pynput's Listener: `(event_type, event)`
@@ -353,18 +555,44 @@ def make_intercept(state: HotkeyStateMachine, get_vk: Callable[[object], int]):
     return _intercept
 
 
-def _listener_class(keyboard):
+def _event_source_pid(event) -> int:
+    from Quartz import CGEventGetIntegerValueField, kCGEventSourceUnixProcessID
+
+    return CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID)
+
+
+def _is_own_event(event) -> bool:
+    """Posted by this process (our own synthetic Cmd+V): never a shortcut."""
+    try:
+        return _event_source_pid(event) == os.getpid()
+    except Exception:  # noqa: BLE001
+        _log_once("reading the event's source process")
+        return False
+
+
+def _key_is_down(vk: int) -> bool:
+    from Quartz import CGEventSourceKeyState, kCGEventSourceStateCombinedSessionState
+
+    return bool(CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, vk))
+
+
+def _listener_class(keyboard, owner=None):
     """
-    pynput's Listener, except on macOS: there its thread reads the keyboard
-    layout (TISCopyCurrentKeyboardInputSource / TSMGetInputSourceProperty)
-    when it starts, and recent macOS kills the app (SIGTRAP in
-    dispatch_assert_queue) when that runs off the main thread. Seen when the
-    owner picked the key left of 1 (vk:10): the listener restarted from
-    set_combo and Saghi quit. So read the layout here, on the caller's (main)
-    thread, and hand the listener that value.
+    pynput's Listener, except on macOS:
+
+      - its thread reads the keyboard layout (TISCopyCurrentKeyboardInputSource
+        / TSMGetInputSourceProperty) when it starts, and recent macOS kills the
+        app (SIGTRAP in dispatch_assert_queue) when that runs off the main
+        thread. Seen when the owner picked the key left of 1 (vk:10): the
+        listener restarted from set_combo and Saghi quit. So read the layout
+        here, on the caller's (main) thread, and hand the listener that value.
+      - `_handle_message` additionally (with an `owner` HotkeyListener): turns
+        the tap back on when macOS disables it, ignores events this process
+        posted, and reports Fn (which pynput always reports as a release).
     """
     if sys.platform != "darwin":
         return keyboard.Listener
+    context = None
     try:
         from pynput._util.darwin import keycode_context
 
@@ -372,19 +600,60 @@ def _listener_class(keyboard):
             context = ctx
     except Exception:  # noqa: BLE001
         logger.warning("Could not read the keyboard layout on the main thread", exc_info=True)
-        return keyboard.Listener
 
     base = keyboard.Listener
 
-    class _MainThreadLayoutListener(base):
+    class _SaghiListener(base):
+        _saghi_tap = None
+
         def _run(self):
+            if context is None:
+                super()._run()
+                return
             self._context = context
             try:
                 super(base, self)._run()  # skip base._run's off-thread layout read
             finally:
                 self._context = None
 
-    return _MainThreadLayoutListener
+        def _create_event_tap(self):
+            self._saghi_tap = super()._create_event_tap()
+            return self._saghi_tap
+
+        def _handle_message(self, proxy, event_type, event, refcon, injected=False):
+            if owner is not None:
+                try:
+                    if self._saghi_handled(event_type, event, injected):
+                        return
+                except Exception:  # noqa: BLE001 -- the listener must survive
+                    _log_once("the keyboard event filter")
+            super()._handle_message(proxy, event_type, event, refcon, injected)
+
+        def _saghi_handled(self, event_type, event, injected) -> bool:
+            """True when pynput must not see this event."""
+            if (event_type & 0xFFFFFFFF) in _TAP_DISABLED:
+                if self._saghi_tap is not None:
+                    from Quartz import CGEventTapEnable
+
+                    CGEventTapEnable(self._saghi_tap, True)
+                logger.warning("macOS disabled the keyboard tap (%#x): enabled it again", event_type & 0xFFFFFFFF)
+                return True
+            if _is_own_event(event):
+                return True
+            if event_type == _FLAGS_CHANGED and owner.fn_enabled:
+                from Quartz import CGEventGetFlags, CGEventGetIntegerValueField, kCGKeyboardEventKeycode
+
+                if CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode) == FN_VK:
+                    flags = CGEventGetFlags(event)
+                    if flags & _FLAG_FN:
+                        owner._forget_released(bool(flags & _FLAGS_MODIFIERS))
+                        self.on_press(keyboard.KeyCode.from_vk(FN_VK), injected)
+                    else:
+                        self.on_release(keyboard.KeyCode.from_vk(FN_VK), injected)
+                    return True
+            return False
+
+    return _SaghiListener
 
 
 class HotkeyListener:
@@ -399,10 +668,16 @@ class HotkeyListener:
     listen-only tap. If the combo changes between the two kinds while
     running, the listener restarts.
 
-    THREADING: `on_hold_started`/`on_hold_ended`/`on_cancelled`/`on_escape` are invoked
-    on pynput's own listener thread -- see module docstring. Callers that
-    need to touch Qt/GUI state must marshal via a Qt signal, not call
-    directly into widget code from these callbacks.
+    There is one dictation key at a time. `set_fn_enabled` (off by default)
+    makes it Fn instead of the combo, with the same callbacks; the combo is
+    remembered and does nothing until Fn is switched off again. Esc works in
+    both. Like `set_combo`, it must be called on the main thread (it may
+    restart the listener, which reads the keyboard layout).
+
+    THREADING: all callbacks are invoked on pynput's own listener thread (Fn's
+    "started" may also come from its timer thread) -- see module docstring.
+    Callers that need to touch Qt/GUI state must marshal via a Qt signal, not
+    call directly into widget code from these callbacks.
     """
 
     def __init__(
@@ -412,7 +687,14 @@ class HotkeyListener:
         on_hold_ended: Optional[Callable[[], None]] = None,
         on_cancelled: Optional[Callable[[], None]] = None,
         on_escape: Optional[Callable[[], None]] = None,
+        timer_factory: Optional[Callable] = None,
     ) -> None:
+        if parse_hotkey(combo) is None:  # also keeps "fn" out of the primary
+            raise ValueError(f"Invalid hotkey combo: {combo!r}")
+        self._events_lock = threading.RLock()
+        self._timer_factory = timer_factory
+        self._paused = False
+        self._fn: Optional[FnStateMachine] = None
         self._state = HotkeyStateMachine(
             combo=combo,
             on_hold_started=on_hold_started,
@@ -431,15 +713,123 @@ class HotkeyListener:
     def set_combo(self, combo: str) -> None:
         """Change the hotkey combo. Safe to call whether or not the listener is running."""
         self._state.set_combo(combo)
+        self._restart_if_needed()
+
+    @property
+    def fn_enabled(self) -> bool:
+        return self._fn is not None
+
+    def set_fn_enabled(self, enabled: bool) -> None:
+        """
+        Make Fn the dictation key (True) or give the combo its job back.
+        Whatever the old key was holding is forgotten without a callback: the
+        caller decides what happens to that recording.
+        """
+        try:
+            with self._events_lock:
+                if bool(enabled) == self.fn_enabled:
+                    return
+                if enabled:
+                    fn = FnStateMachine(
+                        on_hold_started=self._state.on_hold_started,
+                        on_hold_ended=self._state.on_hold_ended,
+                        on_cancelled=self._state.on_cancelled,
+                        timer_factory=self._timer_factory,
+                        lock=self._events_lock,
+                    )
+                    fn.set_paused(self._paused)
+                    self._fn = fn
+                else:
+                    self._fn.reset()
+                    self._fn = None
+                self._state.reset()
+                self._state._swallowed.clear()
+            # Outside the lock: stopping joins a thread that may be waiting for it.
+            self._restart_if_needed()
+        except Exception:  # noqa: BLE001
+            _log_once("switching the Fn key")
+
+    def set_paused(self, paused: bool) -> None:
+        """Ignore the dictation key while True (used while the settings page records a new one)."""
+        with self._events_lock:
+            self._paused = bool(paused)
+            if paused:
+                self._abort_fn()
+            if self._fn is not None:
+                self._fn.set_paused(paused)
+            self._state.set_paused(paused)
+
+    def _abort_fn(self) -> None:
+        """
+        Reset the Fn machine and, if that throws away a hold, report it as
+        cancelled: its release will be ignored, so nothing else would end the
+        recording. Call with _events_lock held.
+        """
+        fn = self._fn
+        if fn is None:
+            return
+        held = fn.is_holding
+        fn.reset()
+        if held and fn.on_cancelled:
+            try:
+                fn.on_cancelled()
+            except Exception:  # noqa: BLE001
+                _log_once("cancelling an Fn hold")
+
+    def _forget_released(self, any_modifier_down: bool) -> None:
+        """Fn is going down: it must not be blocked by a release that got lost."""
+        try:
+            with self._events_lock:
+                if self._fn is not None:
+                    self._fn.forget_released(
+                        lambda vk: (any_modifier_down or vk not in MODIFIER_VK_TO_TOKEN) and _key_is_down(vk)
+                    )
+        except Exception:  # noqa: BLE001
+            _log_once("checking which keys are still down")
+
+    def _on_press(self, key) -> None:
+        self._dispatch(key, True)
+
+    def _on_release(self, key) -> None:
+        self._dispatch(key, False)
+
+    def _dispatch(self, key, is_down: bool) -> None:
+        """One key event to the dictation key's machine."""
+        try:
+            vk = _vk_of_key(key)
+            if vk == GLOBE_VK:
+                return
+            with self._events_lock:
+                if self._fn is None:
+                    machines = [self._state]
+                elif vk == ESC_VK:
+                    machines = [self._state, self._fn]  # Esc is reported by the combo's machine
+                else:
+                    machines = [self._fn]
+                for machine in machines:
+                    try:
+                        (machine.handle_press if is_down else machine.handle_release)(key)
+                    except Exception:  # noqa: BLE001
+                        _log_once(f"the {machine.combo} key")
+        except Exception:  # noqa: BLE001
+            _log_once("dispatching a key event")
+
+    @property
+    def needs_intercept(self) -> bool:
+        return self._fn is None and self._state.needs_intercept
+
+    def should_suppress(self, vk: int, is_down: bool) -> bool:
+        """Drop this key event? Never while Fn is the dictation key."""
+        if vk == GLOBE_VK:
+            return False
+        return self._fn is None and self._state.should_suppress(vk, is_down)
+
+    def _restart_if_needed(self) -> None:
         with self._lock:
-            restart = self._listener is not None and self._with_intercept != self._state.needs_intercept
+            restart = self._listener is not None and self._with_intercept != self.needs_intercept
         if restart:
             self.stop()
             self.start()
-
-    def set_paused(self, paused: bool) -> None:
-        """Ignore the shortcut while True (used while the settings page records a new one)."""
-        self._state.set_paused(paused)
 
     def start(self) -> None:
         from pynput import keyboard
@@ -448,29 +838,30 @@ class HotkeyListener:
             if self._listener is not None:
                 return
             kwargs = {}
-            self._with_intercept = self._state.needs_intercept
+            self._with_intercept = self.needs_intercept
             if self._with_intercept:
                 try:
                     from Quartz import CGEventGetIntegerValueField, kCGKeyboardEventKeycode
 
-                    kwargs["darwin_intercept"] = make_intercept(
-                        self._state, lambda ev: CGEventGetIntegerValueField(ev, kCGKeyboardEventKeycode)
-                    )
+                    intercept = make_intercept(self, lambda ev: CGEventGetIntegerValueField(ev, kCGKeyboardEventKeycode))
+                    kwargs["darwin_intercept"] = lambda t, ev: ev if _is_own_event(ev) else intercept(t, ev)
                 except Exception:  # noqa: BLE001
                     # Without Quartz the key still works as a shortcut, it just
                     # also reaches the focused app.
                     logger.warning("Quartz unavailable: the shortcut key will not be suppressed")
                     self._with_intercept = False
-            listener = _listener_class(keyboard)(
-                on_press=self._state.handle_press,
-                on_release=self._state.handle_release,
+            listener = _listener_class(keyboard, self)(
+                on_press=self._on_press,
+                on_release=self._on_release,
                 **kwargs,
             )
             listener.start()
             self._listener = listener
-            logger.info("Hotkey listener started (combo=%s)", self._state.combo)
+            logger.info("Hotkey listener started (key=%s)", FN_COMBO if self.fn_enabled else self._state.combo)
 
     def stop(self) -> None:
+        with self._events_lock:
+            self._abort_fn()  # Fn's timer dies with the listener
         with self._lock:
             listener = self._listener
             self._listener = None
@@ -478,6 +869,8 @@ class HotkeyListener:
             listener.stop()
             listener.join(timeout=2.0)
             logger.info("Hotkey listener stopped")
+        with self._events_lock:
+            self._abort_fn()  # an event may have arrived while it was stopping
 
     @property
     def is_running(self) -> bool:

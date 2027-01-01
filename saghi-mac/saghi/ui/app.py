@@ -6,10 +6,10 @@ direction, per README_AR.md's Arabic-first UI), one shared SaghiEngine
 instance, the main window, and the local API server -- all in one process
 (the model runs on a background thread so the UI stays responsive).
 
-There is no Dock icon. Saghi lives in the notch island and has a menu-bar
+There is no Dock icon. Saghi has a menu-bar
 icon (ui/tray.py, the waveform glyph) with a small menu.
 The main window stays hidden at start-up (except on the very first launch)
-and opens when the island or the menu-bar icon is clicked, or Saghi is
+and opens when the menu-bar icon is clicked, or Saghi is
 launched again; closing it only hides it (MainWindow.closeEvent). The
 process runs until "إنهاء" (quit) is chosen in the menu-bar menu or
 Configuration.
@@ -35,8 +35,10 @@ from __future__ import annotations
 
 import logging
 import os
+import signal
 import sys
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
@@ -170,6 +172,9 @@ def build(argv: Optional[list] = None) -> AppContext:
     # begins immediately, default enabled) -- see dictation.py's module
     # docstring for the full hotkey -> record -> transcribe -> paste flow.
     dictation = DictationController(engine, engine_status, settings_manager)
+    # main() reaches build() only when no other copy runs, so a mute marker
+    # found now is left over from a crash.
+    dictation.recover_muted_audio()
     dictation.start()
     main_window.set_dictation_busy_check(lambda: dictation.status in ("recording", "processing"))
 
@@ -371,6 +376,38 @@ def _apply_startup_settings(settings_manager: SettingsManager) -> None:
             settings_manager.update(launch_at_login=wanted)
 
 
+# After SIGTERM the process is gone within this (dev/install_local.sh reopens
+# the app 2s after its pkill).
+SIGTERM_GRACE_S = 1.6
+
+
+def _install_sigterm_handler(quit_fn: Callable[[], None], last_resort: Callable[[], None]) -> None:
+    """
+    Quit through the normal path on SIGTERM, so the Mac's sound comes back.
+    A watcher thread ends the process if that takes too long, including when
+    the UI thread is frozen and never gets to run the handler.
+    """
+    from PySide6.QtCore import QTimer
+
+    read_fd, write_fd = os.pipe()
+    os.set_blocking(write_fd, False)
+
+    def watch() -> None:
+        while os.read(read_fd, 1)[0] != signal.SIGTERM:
+            pass
+        time.sleep(SIGTERM_GRACE_S)
+        try:
+            last_resort()
+        finally:
+            os._exit(0)
+
+    threading.Thread(target=watch, name="saghi-sigterm", daemon=True).start()
+    signal.set_wakeup_fd(write_fd)  # written at once, whatever the UI thread is doing
+    # Runs between two bytecodes of the UI thread (the heartbeat timer keeps
+    # them coming): only schedule the quit from here.
+    signal.signal(signal.SIGTERM, lambda _signum, _frame: QTimer.singleShot(0, quit_fn))
+
+
 def main(argv: Optional[list] = None) -> int:
     from PySide6.QtCore import QTimer
 
@@ -398,6 +435,7 @@ def main(argv: Optional[list] = None) -> int:
     heartbeat.timeout.connect(watchdog.beat)
     heartbeat.start()
     watchdog.start()
+    _install_sigterm_handler(ctx.quit, ctx.dictation.restore_sound_now)
     try:
         return ctx.app.exec()
     finally:
@@ -407,6 +445,12 @@ def main(argv: Optional[list] = None) -> int:
         killer = threading.Timer(5.0, lambda: (logging.shutdown(), os._exit(0)))
         killer.daemon = True
         killer.start()
+        # The event loop ended without _quit(): the sound must still come
+        # back. No-op after _quit().
+        try:
+            ctx.dictation.stop()
+        except Exception:  # noqa: BLE001
+            logger.exception("Could not stop dictation on the way out")
 
 
 if __name__ == "__main__":
