@@ -101,6 +101,11 @@ page):
                                     recording (system_mute.py)
     recording_bar           bool  default False -- a floating bar with
                                     cancel / confirm buttons while recording
+    quick_text_enabled      bool  default False -- two quick taps of the
+                                    dictation key type `quick_text` instead of
+                                    recording
+    quick_text              str   default "" -- that text; "" = the switch
+                                    does nothing
 """
 
 from __future__ import annotations
@@ -162,6 +167,8 @@ class Settings:
     mic_key: bool = False
     mute_while_dictating: bool = False
     recording_bar: bool = False
+    quick_text_enabled: bool = False
+    quick_text: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -230,9 +237,12 @@ def _coerce(data: dict) -> Settings:
         "mic_key",
         "mute_while_dictating",
         "recording_bar",
+        "quick_text_enabled",
     ):
         if not isinstance(getattr(s, bool_field), bool):
             setattr(s, bool_field, getattr(defaults, bool_field))
+    if not isinstance(s.quick_text, str):
+        s.quick_text = defaults.quick_text
     if s.fn_key:
         s.mic_key = False
 

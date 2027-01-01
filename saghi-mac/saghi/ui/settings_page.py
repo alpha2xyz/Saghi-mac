@@ -602,6 +602,33 @@ class SettingsPage(QWidget):
             card, "mute_while_dictating", strings.SETTINGS_MUTE_LABEL, strings.SETTINGS_MUTE_HINT
         )
 
+        _row, self.quick_text_check = self._switch_row(
+            card, "quick_text_enabled", strings.SETTINGS_QUICK_TEXT_LABEL, strings.SETTINGS_QUICK_TEXT_HINT
+        )
+        self.quick_text_edit = _FocusOutPlainTextEdit()
+        self.quick_text_edit.setPlainText(s.quick_text)
+        self.quick_text_edit.setPlaceholderText(strings.SETTINGS_QUICK_TEXT_PLACEHOLDER)
+        self.quick_text_edit.setFixedHeight(64)
+        self.quick_text_edit.setObjectName("quickText")
+        option = self.quick_text_edit.document().defaultTextOption()
+        option.setTextDirection(Qt.LayoutDirection.RightToLeft)
+        self.quick_text_edit.document().setDefaultTextOption(option)
+        _row.layout().setContentsMargins(0, 10, 0, 6)
+        quick_box = QWidget()
+        quick_col = QVBoxLayout(quick_box)
+        quick_col.setContentsMargins(0, 0, 0, 10)
+        quick_col.addWidget(self.quick_text_edit)
+        card.layout().addWidget(quick_box)  # same row, so no separator
+        quick_box.setVisible(s.quick_text_enabled)
+        self.quick_text_check.toggled.connect(quick_box.setVisible)
+        # Saved shortly after typing stops, and at once on leaving the box.
+        self._quick_text_timer = QTimer(self)
+        self._quick_text_timer.setSingleShot(True)
+        self._quick_text_timer.setInterval(400)
+        self._quick_text_timer.timeout.connect(self._save_quick_text)
+        self.quick_text_edit.textChanged.connect(self._quick_text_timer.start)
+        self.quick_text_edit.focus_lost.connect(self._save_quick_text)
+
         # Qt sizes a short wrapped hint as two lines, and the card then gives that
         # spare line to its last row, splitting title from hint. A minimum width
         # (still fits the narrowest window) keeps the estimate to one line.
@@ -610,6 +637,12 @@ class SettingsPage(QWidget):
 
         self._sections["dictation"].installEventFilter(self)
         return card
+
+    def _save_quick_text(self) -> None:
+        self._quick_text_timer.stop()
+        text = self.quick_text_edit.toPlainText()
+        if text != self._sm.current.quick_text:
+            self._sm.update(quick_text=text)
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 -- Qt override
         # This page object is never shown itself: its "dictation" group is.

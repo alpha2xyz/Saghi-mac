@@ -113,6 +113,11 @@ MUTE_SHUTDOWN_S = 1.0
 # recording (latched) until the hotkey is pressed again; longer is a hold.
 TAP_MAX_S = 0.35
 
+# Quick text: the second press must begin this soon after the first one began.
+DOUBLE_TAP_S = 0.6
+# ... and the text is pasted this long after its release, so the keys are up.
+QUICK_TEXT_DELAY_MS = 60
+
 # Statuses that describe the pill's resting face rather than an active flow.
 _IDLE_STATUSES = ("ready", "loading", "disabled")
 
@@ -273,6 +278,10 @@ class DictationController(QObject):
         self._press_time = 0.0
         self._latched = False
         self._ignore_release = False
+        # Quick text: when the last short tap began (0 = none), and whether
+        # the text is waiting for the second tap's release.
+        self._tap_began = 0.0
+        self._quick_text_pending = False
 
         # Optional features: what is applied now, so a settings change only
         # touches what changed, and with a switch off nothing is called.
@@ -629,7 +638,46 @@ class DictationController(QObject):
 
     # ---- hotkey-driven flow (main-thread slots, see module docstring) ------
 
+    # ---- quick text (two quick taps) -----------------------------------------
+
+    def _is_double_tap(self) -> bool:
+        settings = self._settings_manager.current
+        began, self._tap_began = self._tap_began, 0.0
+        return (
+            settings.quick_text_enabled
+            and bool(settings.quick_text.strip())
+            and began > 0
+            and time.monotonic() - began <= DOUBLE_TAP_S
+        )
+
+    def _start_quick_text(self) -> None:
+        """The second tap went down: drop the recording the first one began, paste on release."""
+        self._quick_text_pending = True
+        self._ignore_release = True
+        self._latched = False
+        if self._open_token is not None:
+            self._cancel_requested = True  # _on_mic_opened drops it and frees the key
+        elif self._recording_active:
+            self._recording_active = False
+            self._drop_live()  # too soon for it to have typed anything
+            try:
+                self.recorder.cancel()
+            finally:
+                self._end_recording_sound(None)
+                self._busy = False
+        self.indicator.hide_indicator()
+
+    def _paste_quick_text(self) -> None:
+        if self._stopped:
+            return
+        settings = self._settings_manager.current
+        logger.info("Double tap: pasting the quick text (%d characters)", len(settings.quick_text))
+        paste.paste_text(settings.quick_text, autopaste=settings.autopaste)
+
     def _on_hold_started(self) -> None:
+        if self._is_double_tap():
+            self._start_quick_text()
+            return
         if self._latched:
             # Second press of a tap-to-toggle recording: stop and transcribe.
             # Its release belongs to this press and is ignored.
@@ -804,9 +852,14 @@ class DictationController(QObject):
     def _on_hold_ended(self) -> None:
         if self._ignore_release:
             self._ignore_release = False
+            if self._quick_text_pending:
+                self._quick_text_pending = False
+                QTimer.singleShot(QUICK_TEXT_DELAY_MS, self._paste_quick_text)
             return
         if not self._latched and (self._open_token is not None or self._recording_active):
             held_s = time.monotonic() - self._press_time
+            if held_s < TAP_MAX_S:
+                self._tap_began = self._press_time
             if self._settings_manager.current.tap_to_toggle and held_s < TAP_MAX_S:
                 self._latched = True  # a tap: keep recording until the next press
                 logger.info("Tap detected (%.2fs): recording stays on until the next press", held_s)
@@ -900,6 +953,8 @@ class DictationController(QObject):
 
     def _on_cancelled(self) -> None:
         """Discard the recording (Esc, or another key pressed with the hotkey). Idempotent."""
+        self._quick_text_pending = False
+        self._tap_began = 0.0
         if self._open_token is not None:
             if self._cancel_requested:
                 return

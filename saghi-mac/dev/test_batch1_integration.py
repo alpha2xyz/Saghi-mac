@@ -194,7 +194,7 @@ def settle(seconds=0.05):
 
 # ---- 1. settings ------------------------------------------------------------
 print("--- 1. settings ---")
-NEW = ("fn_key", "mute_while_dictating", "recording_bar")
+NEW = ("fn_key", "mute_while_dictating", "recording_bar", "quick_text_enabled")
 d = settings_module.Settings()
 check(all(getattr(d, n) is False for n in NEW), "the switches default to off")
 bad = settings_module._coerce({n: "yes" for n in NEW})
@@ -341,6 +341,72 @@ press()
 check(controller._recording_active, "... so the next press starts a new recording")
 controller._on_cancelled()
 sm.update(fn_key=False)
+
+# ---- 3b. quick text: two quick taps ------------------------------------------
+print("--- 3b. quick text ---")
+
+
+def double_tap(gap=0.2):
+    press()
+    release(0.1)
+    if controller._tap_began:
+        controller._tap_began = time.monotonic() - gap
+    press()
+    controller._on_hold_ended()
+    settle(0.15)
+    done()
+
+
+def texts():
+    return [t for t, _auto in pasted]
+
+
+QUICK = "شكرًا\nتوقيع"
+sm.update(quick_text=QUICK)
+fresh()
+double_tap()
+check(QUICK not in texts() and engine.calls == 1, "switch off: a quick second press stops and transcribes, as before")
+sm.update(quick_text_enabled=True)
+for toggle in (True, False):
+    sm.update(tap_to_toggle=toggle)
+    fresh(audio=SPEECH[:1600])  # what a 0.1 s tap really captures
+    double_tap()
+    check(texts() == [QUICK] and engine.calls == 0, f"two quick taps paste the text, no transcription (tap_to_toggle={toggle})")
+    check(not controller._recording_active and not controller._busy and not controller._latched, "... and the key is free")
+sm.update(tap_to_toggle=True)
+fresh()
+double_tap(gap=dictation_module.DOUBLE_TAP_S + 0.1)
+check(QUICK not in texts() and engine.calls == 1, "a slower second press is a normal dictation")
+fresh()
+press()
+release(1.0)
+done()
+check(QUICK not in texts() and engine.calls == 1, "holding is a normal dictation")
+fresh()
+press()
+release(0.1)
+press()
+check(QUICK not in texts(), "nothing is pasted while the key is still down")
+controller._on_cancelled()
+settle(0.15)
+check(QUICK not in texts(), "Esc before the release: nothing is pasted")
+controller._on_hold_ended()
+settle(0.15)
+check(QUICK not in texts(), "... nor after it")
+fresh(delay=0.5)
+double_tap()
+pump(lambda: not controller._busy)
+check(texts() == [QUICK] and not controller._busy and not controller._recording_active, "a mic still opening is dropped, the text is pasted")
+sm.update(mute_while_dictating=True)
+fresh()
+double_tap()
+check(texts() == [QUICK] and [e[0] for e in log].count("end") == 1, "the sound comes back")
+sm.update(mute_while_dictating=False, quick_text="  ")
+fresh()
+double_tap()
+check(engine.calls == 1, "switch on with no text: as before")
+sm.update(quick_text_enabled=False, quick_text="")
+check(settings_module._coerce({"quick_text": 5}).quick_text == "", "a bad text falls back")
 
 # ---- 4. mute: every exit restores -------------------------------------------
 print("--- 4. mute ---")
@@ -673,6 +739,13 @@ for switch, field in zip(switches[1:], ("recording_bar", "mute_while_dictating")
     switch.setChecked(True)
     check(getattr(sm.current, field) is True, f"the switch writes {field}")
     switch.setChecked(False)
+
+check(not page.quick_text_edit.isVisible(), "quick text: no box while it is off")
+page.quick_text_check.setChecked(True)
+page.quick_text_edit.setPlainText("أدمج")
+check(page.quick_text_edit.isVisible() and pump(lambda: sm.current.quick_text == "أدمج"), "... on: the box shows and saves")
+page.quick_text_check.setChecked(False)
+sm.update(quick_text="")
 
 recorder_widget = page.hotkey_recorder
 check(recorder_widget.isVisible() and page.hotkey_reset_btn.isVisible() and page.hotkey_note.isVisible(),

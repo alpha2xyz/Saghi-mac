@@ -283,6 +283,9 @@ SETTINGS_FN_WARNING = (
     f"خل ماك ما يسوي شي مع هذا الزر: افتح {_menu_name('System Settings > Keyboard')} "
     f"واضبط {_menu_name('Press Globe key to')} على {_menu_name('Do Nothing')}."
 )
+SETTINGS_QUICK_TEXT_LABEL = "نص محفوظ بضغطتين"
+SETTINGS_QUICK_TEXT_HINT = "اضغط زر الإملاء مرتين بسرعة وينكتب نصك المحفوظ بدل التسجيل."
+SETTINGS_QUICK_TEXT_PLACEHOLDER = "اكتب النص هنا، مثل: شكرًا، أو توقيعك"
 SETTINGS_BAR_LABEL = "شريط التسجيل"
 SETTINGS_BAR_HINT = "شريط صغير أسفل الشاشة وقت التسجيل، وفيه زر للإلغاء وزر للإنهاء."
 SETTINGS_MUTE_LABEL = "إسكات الأصوات وقت الإملاء"
