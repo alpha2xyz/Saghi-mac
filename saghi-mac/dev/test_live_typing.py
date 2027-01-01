@@ -74,8 +74,19 @@ check(" ".join(w.sent) == "السلام عليكم كيف حالك يا صديق
 w = StableWords(); w.feed("one two three four"); w.feed("one two three four")
 w.feed("won two three four five six seven")
 check(w.feed("won two three four five six seven") == "four five six", "an older word that changes does not repeat or skip words")
+# the typed words all change: the live text goes on from the same place, it never stops for good
 w = StableWords(); w.feed("a b c d"); w.feed("a b c d"); w.feed("x y z q r s t")
-check(w.feed("x y z q r s t") == "", "a completely different text types nothing until the end")
+check(w.feed("x y z q r s t") == "q r s", "typed words all changed: goes on")
+w = StableWords(); w.feed("one two three four five six"); w.feed("one two three four five six")
+new = "one two and three for fife six seven eight nine"
+w.feed(new)
+check(w.feed(new) == "six seven eight", "a word added, the last typed ones changed: no stop, nothing doubled")
+w = StableWords()
+typed = 0
+for n in range(6, 200, 3):  # every older word keeps changing, as in a long recording
+    words = [f"w{k}" if k > n - 12 or k % 3 else f"v{k}" for k in range(n)]
+    w.feed(" ".join(words)); typed = len((w.feed(" ".join(words)), w.sent)[1])
+check(typed >= 190, f"a long recording is typed to its end ({typed})")
 
 check(common_words("one two", "one two. ") == "one two", "a full stop is added without deleting")
 check(common_words("one two", "one tomorrow") == "one", "a changed word is replaced whole")

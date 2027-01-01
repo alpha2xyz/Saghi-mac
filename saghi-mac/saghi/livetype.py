@@ -31,6 +31,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from typing import Callable, Optional
 
 import numpy as np
@@ -93,21 +94,26 @@ class StableWords:
             agreed += 1
         self._last = words
         start = self._resume_at(words)
-        new = [] if start is None else words[start:min(agreed, len(words) - self._hold)]
+        new = words[start:min(agreed, len(words) - self._hold)]
         self.sent += new
         return " ".join(new)
 
-    def _resume_at(self, words: list[str]) -> Optional[int]:
-        """Where the untyped words begin. An older word may have changed since it was typed."""
+    def _resume_at(self, words: list[str]) -> int:
+        """Where the untyped words begin. Older words may have changed since they were typed.
+
+        Always gives a place: waiting for the typed words to come back as they
+        were would stop the live text for the rest of the recording. A word
+        missed or doubled here is put right by the correction at the end.
+        """
         n = len(self.sent)
-        if n == 0 or words[:n] == self.sent:
+        if words[:n] == self.sent:
             return n
-        tail = self.sent[-2:]
-        for shift in (0, 1, -1, 2, -2):
-            end = n + shift
-            if end >= len(tail) and words[end - len(tail):end] == tail:
-                return end
-        return None  # cannot tell: type nothing now, the end correction fixes it
+        shift = 0  # how far the text has moved against what was typed
+        for a, b, size in SequenceMatcher(None, self.sent, words, autojunk=False).get_matching_blocks():
+            # one equal word far from its place is a coincidence, not a landmark
+            if size >= 2 or (size and abs(b - a - shift) <= 2):
+                shift = b - a
+        return min(max(n + shift, 0), len(words))
 
 
 @dataclass
