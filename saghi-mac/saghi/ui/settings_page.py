@@ -581,6 +581,9 @@ class SettingsPage(QWidget):
         self.fn_warning = widgets.label(strings.SETTINGS_FN_WARNING, "warningText", wrap=True)
         fn_row.layout().itemAt(0).layout().addWidget(self.fn_warning)
 
+        _row, self.live_typing_check = self._switch_row(
+            card, "live_typing", strings.SETTINGS_LIVE_TYPING_LABEL, strings.SETTINGS_LIVE_TYPING_HINT
+        )
         _row, self.bar_check = self._switch_row(card, "recording_bar", strings.SETTINGS_BAR_LABEL, strings.SETTINGS_BAR_HINT)
         _row, self.mute_check = self._switch_row(
             card, "mute_while_dictating", strings.SETTINGS_MUTE_LABEL, strings.SETTINGS_MUTE_HINT

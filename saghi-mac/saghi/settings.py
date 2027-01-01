@@ -15,6 +15,9 @@ page):
     microphone      str|None  device name, None = system default
     cleanup_level   str   "none" | "light" | "medium", default "light"
     autopaste       bool  default True
+    live_typing     bool  default False -- type the stable words at the cursor
+                                    while the user talks (livetype.py); needs
+                                    autopaste. Off = one paste at the end
     save_recordings bool  default False
     waveform_style  str   "bars" | "line" | "dots" | "pulse", default "bars"
     waveform_color  str   hex color, default "#4A90D9"
@@ -133,6 +136,7 @@ class Settings:
     microphone: Optional[str] = None
     cleanup_level: str = "light"
     autopaste: bool = True
+    live_typing: bool = False
     save_recordings: bool = False
     waveform_style: str = "bars"
     waveform_color: str = "#4A90D9"
@@ -213,6 +217,7 @@ def _coerce(data: dict) -> Settings:
         s.history_retention_days = int(retention)
     for bool_field in (
         "autopaste",
+        "live_typing",
         "save_recordings",
         "launch_at_login",
         "openrouter_enabled",
