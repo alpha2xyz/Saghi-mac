@@ -4,9 +4,8 @@ Global press-and-HOLD hotkey detection. The shortcut is any 1 or 2 keys
 a modifier plus a key. `COMBOS` below lists the original two-modifier presets,
 kept as known-good examples.
 
-Next to that primary shortcut the listener can carry two optional extras, both
-off by default: Fn alone as a second dictation shortcut (`FnStateMachine`,
-macOS only) and "trigger" shortcuts that act once on release (`TriggerMachine`).
+Optionally Fn alone takes the shortcut's place (`FnStateMachine`, macOS only,
+off by default): while it is on, the saved shortcut does nothing.
 
 Two pieces, deliberately separated:
 
@@ -63,9 +62,9 @@ delivery to whatever thread the connected slot's receiver object lives on
 its `progress`/`finished_ok`/`failed` signals), so no manual lock/queue is
 needed here.
 
-The optional Fn shortcut adds one more thread: its 200 ms timer. The listener's
+The optional Fn key adds one more thread: its 200 ms timer. The listener's
 `_events_lock` is shared with that timer, so key events and the timer never run
-the state machines at the same time, and "started" is always emitted before
+the state machine at the same time, and "started" is always emitted before
 "ended".
 """
 
@@ -188,10 +187,6 @@ class HotkeyStateMachine:
 
     `HotkeyStateMachine("fn", ...)` builds an `FnStateMachine`.
     """
-
-    # While this returns True no new hold starts (the other dictation shortcut
-    # is holding). Set by HotkeyListener.
-    blocked: Optional[Callable[[], bool]] = None
 
     def __new__(cls, combo: str = DEFAULT_COMBO, *args, **kwargs):
         if cls is HotkeyStateMachine and combo == FN_COMBO:
@@ -368,8 +363,6 @@ class HotkeyStateMachine:
             # With an ordinary key in the combo it must be the LAST one down.
             if self._key_token is not None and token != self._key_token:
                 return
-            if self.blocked is not None and self.blocked():
-                return
             self._holding = True
             self._cancelled_this_hold = False
             logger.debug("Hotkey combo %s: hold started", self._combo_name)
@@ -401,7 +394,7 @@ class HotkeyStateMachine:
 
 class FnStateMachine(HotkeyStateMachine):
     """
-    Fn alone as a dictation shortcut. Nothing is emitted on key-down:
+    Fn alone as the dictation key. Nothing is emitted on key-down:
 
       - still held alone after 200 ms -> hold_started; release -> hold_ended;
       - released sooner, nothing else touched -> hold_started then hold_ended
@@ -429,8 +422,6 @@ class FnStateMachine(HotkeyStateMachine):
         self._down = False  # Fn is physically down
         self._dead = False  # ... and this press must do nothing (more)
         self._others: set = set()  # vks of the other keys that are down
-        # True for a key of the other dictation shortcut (ignored while we hold).
-        self.peer_owns: Optional[Callable[[int], bool]] = None
         super().__init__(combo, on_hold_started, on_hold_ended, on_cancelled, on_escape)
 
     def set_combo(self, combo: str) -> None:
@@ -467,9 +458,6 @@ class FnStateMachine(HotkeyStateMachine):
             self._timer.cancel()
             self._timer = None
 
-    def _is_blocked(self) -> bool:
-        return self.blocked is not None and bool(self.blocked())
-
     def _start(self) -> None:
         if self.on_hold_started:
             self.on_hold_started()
@@ -480,9 +468,6 @@ class FnStateMachine(HotkeyStateMachine):
                 if generation != self._generation or not self._down or self._dead or self._paused:
                     return
                 self._timer = None
-                if self._is_blocked():
-                    self._dead = True
-                    return
                 self._holding = True
                 logger.debug("Fn: hold started")
                 self._start()
@@ -500,7 +485,7 @@ class FnStateMachine(HotkeyStateMachine):
                 if self._down:
                     return
                 self._down = True
-                self._dead = bool(self._others) or self._is_blocked()
+                self._dead = bool(self._others)
                 if not self._dead:
                     self._cancel_timer()
                     generation = self._generation
@@ -512,8 +497,6 @@ class FnStateMachine(HotkeyStateMachine):
             if not self._down or self._dead:
                 return
             if self._holding:
-                if vk is not None and vk != ESC_VK and self.peer_owns is not None and self.peer_owns(vk):
-                    return
                 self._dead = True
                 self._holding = False
                 logger.debug("Fn: hold cancelled")
@@ -538,100 +521,13 @@ class FnStateMachine(HotkeyStateMachine):
             if self._holding:
                 self._holding = False
                 logger.debug("Fn: hold ended")
-            elif not self._dead and not self._is_blocked():
+            elif not self._dead:
                 logger.debug("Fn: tap")
                 self._start()
             else:
                 return
             if self.on_hold_ended:
                 self.on_hold_ended()
-
-
-class TriggerMachine(HotkeyStateMachine):
-    """
-    An extra shortcut that acts once, on release (paste the last dictation).
-
-    The modifiers must match EXACTLY (any extra one = no trigger, nothing
-    suppressed). `on_trigger` fires when every key of the combo is up again,
-    and not at all if any other key was pressed after the combo was complete.
-    """
-
-    def __init__(self, combo: str, on_trigger: Optional[Callable[[], None]] = None) -> None:
-        self.on_trigger = on_trigger
-        self._armed = False
-        self._spoiled = False
-        # vk -> physically down? Set by HotkeyListener to drop stale modifiers.
-        self.key_state: Optional[Callable[[int], bool]] = None
-        super().__init__(combo)
-
-    def set_combo(self, combo: str) -> None:
-        super().set_combo(combo)
-        self.reset()
-
-    def reset(self) -> None:
-        super().reset()
-        self._armed = False
-        self._spoiled = False
-
-    def _held_modifiers(self) -> list:
-        return [t for t in self._held if family_of(t)]
-
-    def _modifiers_down(self) -> bool:
-        """Exactly the combo's modifiers are down (used by should_suppress too)."""
-        required = [t for t in self._required if family_of(t)]
-        return len(self._held_modifiers()) == len(required) and all(self._modifier_down(t) for t in required)
-
-    def _combo_key_down(self) -> bool:
-        return any(self._modifier_down(t) if family_of(t) else t in self._held for t in self._required)
-
-    def _forget_released_modifiers(self, pressed: str) -> None:
-        # A release can go missing (pynput reports the release of left Cmd
-        # while right Cmd is down as a press), which would block the exact
-        # match for good. The key just pressed is never questioned.
-        if self.key_state is None:
-            return
-        for vk, token in MODIFIER_VK_TO_TOKEN.items():
-            if token != pressed and token in self._held and not self.key_state(vk):
-                self._held.discard(token)
-
-    def handle_press(self, key) -> None:
-        if self._paused:
-            return
-        vk = _vk_of_key(key)
-        if vk == GLOBE_VK:
-            return
-        token, is_mod = (None, False) if vk == ESC_VK else self._token_of(key)
-        own = token is not None and any(t == token or t == family_of(token) for t in self._required)
-        if token is not None and (is_mod or own):
-            self._held.add(token)
-        if not own:
-            if self._armed:
-                self._spoiled = True
-            return
-        self._forget_released_modifiers(token)
-        if self._armed:
-            if is_mod and not self._modifiers_down():
-                self._spoiled = True  # e.g. the other Option key joined
-            return
-        # With an ordinary key in the combo it must be the LAST one down.
-        if self._key_token is not None and token != self._key_token:
-            return
-        if self._modifiers_down():
-            self._armed = True
-            self._spoiled = False
-
-    def handle_release(self, key) -> None:
-        if self._paused or _vk_of_key(key) == ESC_VK:
-            return
-        token, _is_mod = self._token_of(key)
-        if token is None:
-            return
-        self._held.discard(token)
-        if self._armed and not self._combo_key_down():
-            self._armed = False
-            if not self._spoiled and self.on_trigger:
-                logger.debug("Shortcut %s: triggered", self._combo_name)
-                self.on_trigger()
 
 
 def make_intercept(state: HotkeyStateMachine, get_vk: Callable[[object], int]):
@@ -772,11 +668,11 @@ class HotkeyListener:
     listen-only tap. If the combo changes between the two kinds while
     running, the listener restarts.
 
-    Extras, off by default: `set_fn_enabled` (Fn alone as a second dictation
-    shortcut, same three hold callbacks) and `set_extra` (trigger shortcuts).
-    With neither in use this behaves as a single-shortcut listener. Like
-    `set_combo`, both must be called on the main thread (they may restart the
-    listener, which reads the keyboard layout).
+    There is one dictation key at a time. `set_fn_enabled` (off by default)
+    makes it Fn instead of the combo, with the same callbacks; the combo is
+    remembered and does nothing until Fn is switched off again. Esc works in
+    both. Like `set_combo`, it must be called on the main thread (it may
+    restart the listener, which reads the keyboard layout).
 
     THREADING: all callbacks are invoked on pynput's own listener thread (Fn's
     "started" may also come from its timer thread) -- see module docstring.
@@ -799,7 +695,6 @@ class HotkeyListener:
         self._timer_factory = timer_factory
         self._paused = False
         self._fn: Optional[FnStateMachine] = None
-        self._extras: Dict[str, TriggerMachine] = {}  # replaced, never mutated
         self._state = HotkeyStateMachine(
             combo=combo,
             on_hold_started=on_hold_started,
@@ -825,65 +720,44 @@ class HotkeyListener:
         return self._fn is not None
 
     def set_fn_enabled(self, enabled: bool) -> None:
-        """Fn alone as a second dictation shortcut (macOS only). Never needs the active tap."""
+        """
+        Make Fn the dictation key (True) or give the combo its job back.
+        Whatever the old key was holding is forgotten without a callback: the
+        caller decides what happens to that recording.
+        """
         try:
             with self._events_lock:
                 if bool(enabled) == self.fn_enabled:
                     return
-                if not enabled:
-                    self._abort_fn()
+                if enabled:
+                    fn = FnStateMachine(
+                        on_hold_started=self._state.on_hold_started,
+                        on_hold_ended=self._state.on_hold_ended,
+                        on_cancelled=self._state.on_cancelled,
+                        timer_factory=self._timer_factory,
+                        lock=self._events_lock,
+                    )
+                    fn.set_paused(self._paused)
+                    self._fn = fn
+                else:
+                    self._fn.reset()
                     self._fn = None
-                    self._state.blocked = None
-                    return
-                fn = FnStateMachine(
-                    on_hold_started=self._state.on_hold_started,
-                    on_hold_ended=self._state.on_hold_ended,
-                    on_cancelled=self._state.on_cancelled,
-                    timer_factory=self._timer_factory,
-                    lock=self._events_lock,
-                )
-                fn.set_paused(self._paused)
-                fn.blocked = lambda: self._state.is_holding
-                fn.peer_owns = self._primary_owns
-                self._state.blocked = lambda: fn.is_holding
-                self._fn = fn
-        except Exception:  # noqa: BLE001
-            _log_once("switching the Fn shortcut")
-
-    def set_extra(self, name: str, combo: Optional[str], on_trigger: Optional[Callable[[], None]] = None) -> bool:
-        """
-        Add, replace or (combo None) remove the trigger shortcut `name`.
-        False, and `name` left unregistered, when the combo is not valid.
-        """
-        try:
-            machine = None
-            if combo is not None and parse_hotkey(combo) is not None:
-                machine = TriggerMachine(combo, on_trigger)
-                machine.set_paused(self._paused)
-                if sys.platform == "darwin":
-                    machine.key_state = _key_is_down
-            with self._events_lock:
-                extras = {k: v for k, v in self._extras.items() if k != name}
-                if machine is not None:
-                    extras[name] = machine
-                self._extras = extras
+                self._state.reset()
+                self._state._swallowed.clear()
+            # Outside the lock: stopping joins a thread that may be waiting for it.
             self._restart_if_needed()
-            if combo is not None and machine is None:
-                logger.warning("Ignoring the invalid shortcut %r for %s", combo, name)
-                return False
-            return True
         except Exception:  # noqa: BLE001
-            _log_once("registering an extra shortcut")
-            return False
+            _log_once("switching the Fn key")
 
     def set_paused(self, paused: bool) -> None:
-        """Ignore every shortcut while True (used while the settings page records a new one)."""
+        """Ignore the dictation key while True (used while the settings page records a new one)."""
         with self._events_lock:
             self._paused = bool(paused)
             if paused:
                 self._abort_fn()
-            for machine in self._machines():
-                machine.set_paused(paused)
+            if self._fn is not None:
+                self._fn.set_paused(paused)
+            self._state.set_paused(paused)
 
     def _abort_fn(self) -> None:
         """
@@ -901,14 +775,6 @@ class HotkeyListener:
                 fn.on_cancelled()
             except Exception:  # noqa: BLE001
                 _log_once("cancelling an Fn hold")
-
-    def _machines(self) -> list:
-        fn = [self._fn] if self._fn is not None else []
-        return [self._state, *fn, *self._extras.values()]
-
-    def _primary_owns(self, vk: int) -> bool:
-        token = MODIFIER_VK_TO_TOKEN.get(vk) or vk_token(vk)
-        return any(t == token or t == family_of(token) for t in self._state._required)
 
     def _forget_released(self, any_modifier_down: bool) -> None:
         """Fn is going down: it must not be blocked by a release that got lost."""
@@ -928,38 +794,35 @@ class HotkeyListener:
         self._dispatch(key, False)
 
     def _dispatch(self, key, is_down: bool) -> None:
-        """One key event to every shortcut; one failing never stops the others."""
+        """One key event to the dictation key's machine."""
         try:
             vk = _vk_of_key(key)
             if vk == GLOBE_VK:
                 return
             with self._events_lock:
-                for machine in self._machines():
-                    # With Fn on, Fn is not "another key" for the primary.
-                    if machine is self._state and vk == FN_VK and self._fn is not None:
-                        continue
+                if self._fn is None:
+                    machines = [self._state]
+                elif vk == ESC_VK:
+                    machines = [self._state, self._fn]  # Esc is reported by the combo's machine
+                else:
+                    machines = [self._fn]
+                for machine in machines:
                     try:
                         (machine.handle_press if is_down else machine.handle_release)(key)
                     except Exception:  # noqa: BLE001
-                        _log_once(f"the {machine.combo} shortcut")
+                        _log_once(f"the {machine.combo} key")
         except Exception:  # noqa: BLE001
             _log_once("dispatching a key event")
 
     @property
     def needs_intercept(self) -> bool:
-        return self._state.needs_intercept or any(m.needs_intercept for m in self._extras.values())
+        return self._fn is None and self._state.needs_intercept
 
     def should_suppress(self, vk: int, is_down: bool) -> bool:
-        """Drop this key event? Every shortcut is asked (each tracks what it swallowed)."""
+        """Drop this key event? Never while Fn is the dictation key."""
         if vk == GLOBE_VK:
             return False
-        answers = []
-        for machine in [self._state, *self._extras.values()]:
-            try:
-                answers.append(machine.should_suppress(vk, is_down))
-            except Exception:  # noqa: BLE001
-                _log_once("suppressing a shortcut key")
-        return any(answers)
+        return self._fn is None and self._state.should_suppress(vk, is_down)
 
     def _restart_if_needed(self) -> None:
         with self._lock:
@@ -994,17 +857,11 @@ class HotkeyListener:
             )
             listener.start()
             self._listener = listener
-            logger.info("Hotkey listener started (combo=%s)", self._state.combo)
-
-    def _reset_extras(self) -> None:
-        """Fn's timer dies with the listener; a half-pressed extra is forgotten."""
-        with self._events_lock:
-            self._abort_fn()
-            for machine in self._extras.values():
-                machine.reset()
+            logger.info("Hotkey listener started (key=%s)", FN_COMBO if self.fn_enabled else self._state.combo)
 
     def stop(self) -> None:
-        self._reset_extras()
+        with self._events_lock:
+            self._abort_fn()  # Fn's timer dies with the listener
         with self._lock:
             listener = self._listener
             self._listener = None
@@ -1012,7 +869,8 @@ class HotkeyListener:
             listener.stop()
             listener.join(timeout=2.0)
             logger.info("Hotkey listener stopped")
-        self._reset_extras()  # an event may have arrived while it was stopping
+        with self._events_lock:
+            self._abort_fn()  # an event may have arrived while it was stopping
 
     @property
     def is_running(self) -> bool:

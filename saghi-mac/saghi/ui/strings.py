@@ -247,9 +247,6 @@ HOME_HOWTO_TITLE = "طريقة الاستخدام"
 HOME_HOWTO_HOLD_AND_TAP = "اضغط مرة للبدء ومرة للصق، أو اضغط مطولًا وتكلم ثم ارفع"
 HOME_HOWTO_HOLD_ONLY = "اضغط مطولًا وتكلم ثم ارفع"
 HOME_HOWTO_ESC = "إلغاء التسجيل"
-HOME_RECENT_TITLE = "آخر ما أمليته"
-HOME_RECENT_COPY = "نسخ"
-HOME_RECENT_COPIED = "تم النسخ"
 
 def hotkey_symbols(hotkey: str) -> str:
     """'ctrl+alt' -> '⌃⌥', 'vk:49' -> 'Space' (the key-cap text on the Home page)."""
@@ -278,7 +275,7 @@ SETTINGS_HOTKEY_HINT = "اضغطه مرة للبدء ومرة للصق، أو م
 
 SETTINGS_SECTION_EXTRAS = "ميزات إضافية"
 SETTINGS_FN_LABEL = f"زر {isolate_ltr('Fn')} للإملاء"
-SETTINGS_FN_HINT = f"يشتغل زر {isolate_ltr('Fn')} لحاله، ويبقى اختصارك الأساسي شغال."
+SETTINGS_FN_HINT = f"يصير زر {isolate_ltr('Fn')} هو زر الإملاء بدل اختصارك الحالي. اقفله ويرجع اختصارك."
 
 
 def _menu_name(name: str) -> str:
@@ -291,19 +288,11 @@ SETTINGS_FN_WARNING = (
     f"واضبط {_menu_name('Press Globe key to')} على {_menu_name('Do Nothing')}."
 )
 SETTINGS_BAR_LABEL = "شريط التسجيل"
-SETTINGS_BAR_HINT = "ينفتح من النوتش وقت التسجيل، وفيه زر للإلغاء وزر للإنهاء."
+SETTINGS_BAR_HINT = "شريط صغير أسفل الشاشة وقت التسجيل، وفيه زر للإلغاء وزر للإنهاء."
 SETTINGS_MUTE_LABEL = "إسكات الأصوات وقت الإملاء"
 SETTINGS_MUTE_HINT = "يكتم صوت الماك وأنت تسجّل، ويرجّعه بعدها."
-SETTINGS_PASTE_LAST_LABEL = "لصق آخر إملاء"
-SETTINGS_PASTE_LAST_HINT = "اختصار يلصق آخر نص أمليته مرة ثانية."
-SETTINGS_PASTE_HOTKEY_LABEL = "اختصار اللصق"
-SETTINGS_PASTE_CONFLICT = "يتعارض مع اختصار الإملاء. اختر اختصارًا ثانيًا."
-SETTINGS_PASTE_RESERVED = "هذا الاختصار يستخدمه الماك. اختر غيره."
-SETTINGS_HOTKEY_CONFLICT_PASTE = "يتعارض مع اختصار اللصق. اختر اختصارًا ثانيًا."
 SETTINGS_RETRY_LABEL = "إعادة التفريغ من السجل"
 SETTINGS_RETRY_HINT = f"تعيد تفريغ التسجيل بالعربي أو الإنجليزي. تحتاج «{SETTINGS_SAVE_RECORDINGS_LABEL}» مفعّل."
-SETTINGS_RECENT_LABEL = "آخر الإملاءات في الرئيسية"
-SETTINGS_RECENT_HINT = "تشوف آخر ثلاث إملاءات، وتنسخ أي واحد بضغطة."
 SETTINGS_LANGUAGE_HINT = "اللغة التي تتكلم بها"
 SETTINGS_CLEANUP_HINT = "حذف كلمات التردد مثل «اممم» و«آه» من النص"
 SETTINGS_AUTOPASTE_HINT = "يُلصق النص مباشرة حيث تكتب، ويبقى أيضًا في الحافظة"
@@ -401,7 +390,7 @@ def openrouter_test_failure(error: str) -> str:
 
 # ---- live dictation (Phase 5) ---------------------------------------------
 
-# Recording indicator (ui/notch.py). No text is shown during
+# Recording indicator (ui/recording_bar.py). No text is shown during
 # the recording state itself -- just the live waveform, per README_AR.md
 # ("مؤشر صغير جدًا... موجة حقيقية"). Text only appears in the processing/
 # error states below.
@@ -425,7 +414,7 @@ INDICATOR_ERROR_GENERIC = "تعذّر الإملاء"
 # Tray menu toggle -- "Enable dictation" (checkable, default on per the task spec).
 TRAY_DICTATION_TOGGLE = "تفعيل الإملاء"
 
-# ---- notch island (ui/notch.py) + menu-bar status ----------------
+# ---- recording bar (ui/recording_bar.py) + menu-bar status ----------------
 
 PILL_READY = "جاهز"
 PILL_LOADING = "جارٍ تحميل النموذج"

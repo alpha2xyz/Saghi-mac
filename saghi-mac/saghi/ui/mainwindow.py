@@ -10,7 +10,7 @@ new page is one entry there. Each page widget is also reachable by the name
 its entry gives it (`home_page`, `meetings_page`, ...).
 
 There is no menu-bar icon and no Dock icon: the window is opened from the
-notch island or by launching Saghi again, and closing it only hides it.
+menu bar or by launching Saghi again, and closing it only hides it.
 
 RTL note: the app sets `QApplication.setLayoutDirection(RightToLeft)` once,
 globally, in ui/app.py. Qt then mirrors every QHBoxLayout, so the body is
@@ -184,10 +184,9 @@ class MainWindow(QMainWindow):
                 changed.connect(self.refresh_badges)
 
         self.settings_page.history_cleared.connect(self.history_page.refresh)
-        # Optional extras on History and Home: told only when a switch changes.
+        # Optional extra on History: told only when the switch changes.
         self.history_page.set_retry_context(engine, settings_manager)
         self._retry_on = False
-        self._recent_on = False
         self._apply_page_switches(settings_manager.current)
         settings_manager.on_change(self._apply_page_switches)
         self.models_page.restart_requested.connect(self.restart_requested.emit)
@@ -217,9 +216,6 @@ class MainWindow(QMainWindow):
         if settings.retranscribe_button != self._retry_on:
             self._retry_on = settings.retranscribe_button
             self.history_page.set_retry_enabled(self._retry_on)
-        if settings.home_recent != self._recent_on:
-            self._recent_on = settings.home_recent
-            self.home_page.set_recent_enabled(self._recent_on)
 
     # ---- sidebar fold ----------------------------------------------------------
 
@@ -317,7 +313,7 @@ class MainWindow(QMainWindow):
             self.status_dot.set_state(state)
 
     def closeEvent(self, event) -> None:  # noqa: N802 -- Qt override naming
-        # Closing the window just hides it: dictation, the notch island and
+        # Closing the window just hides it: dictation, the recording bar and
         # the API server keep running (see ui/app.py).
         event.ignore()
         self.hide()

@@ -20,13 +20,14 @@ codes must be written as modifier tokens, not "vk:<n>".
 
 from __future__ import annotations
 
+import sys
 from typing import Optional, Tuple
 
 DEFAULT_HOTKEY = "ctrl+cmd"
 
 ESC_VK = 53
 
-# Fn/Globe as a second dictation shortcut. "fn" is an internal combo name for
+# Fn/Globe as the dictation key (optional). "fn" is an internal combo name for
 # hotkey.py only: it is NOT a shortcut string, parse_hotkey keeps rejecting it.
 FN_COMBO = "fn"
 FN_VK = 63
@@ -122,29 +123,14 @@ def normalize_hotkey(value, default: str = DEFAULT_HOTKEY) -> str:
     return "+".join(tokens) if tokens else default
 
 
-def shortcuts_conflict(a, b) -> bool:
-    """
-    Would these two shortcuts get in each other's way? Same combo, or both use
-    the same ordinary key, or one is modifier-only and a modifier family of it
-    is used by the other (either side counts). "fn" conflicts only with "fn";
-    any other invalid string conflicts with nothing.
-    """
-    if a == FN_COMBO or b == FN_COMBO:
-        return a == b
-    ta, tb = parse_hotkey(a), parse_hotkey(b)
-    if ta is None or tb is None:
-        return False
-    if set(ta) == set(tb):
-        return True
-    keys_a = {t for t in ta if family_of(t) is None}
-    keys_b = {t for t in tb if family_of(t) is None}
-    if keys_a & keys_b:
-        return True
-    fams_a = {family_of(t) for t in ta} - {None}
-    fams_b = {family_of(t) for t in tb} - {None}
-    if (not keys_a) or (not keys_b):
-        return bool(fams_a & fams_b)
-    return False
+def fn_supported() -> bool:
+    """Only macOS reports the Fn key."""
+    return sys.platform == "darwin"
+
+
+def active_hotkey(settings) -> str:
+    """The one key that dictates right now: FN_COMBO or the saved shortcut."""
+    return FN_COMBO if settings.fn_key and fn_supported() else settings.hotkey
 
 
 def has_plain_key(hotkey: str) -> bool:
@@ -161,30 +147,6 @@ def is_bare_typing_key(hotkey: str) -> bool:
         return False
     vk = vk_of(tokens[0])
     return vk is not None and vk in TYPING_VKS
-
-
-# F1-F20: the only keys that may be a paste-last shortcut without a modifier.
-_F_KEY_VKS = frozenset({122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90})
-# Command + these belongs to macOS / every app: A C V X Z S Q W N T P F O, Space, Tab.
-_COMMAND_RESERVED_VKS = frozenset({0, 8, 9, 7, 6, 1, 12, 13, 45, 17, 35, 3, 31, 49, 48})
-
-
-def is_safe_paste_hotkey(value) -> bool:
-    """
-    May this be the paste-last shortcut? Its key is swallowed system wide, so
-    not: modifiers only, a key without a modifier (except F1-F20), or Command
-    with one of the everyday keys.
-    """
-    tokens = parse_hotkey(value)
-    if not tokens:
-        return False
-    vk = next((vk_of(t) for t in tokens if family_of(t) is None), None)
-    if vk is None:
-        return False
-    families = {family_of(t) for t in tokens} - {None}
-    if not families:
-        return vk in _F_KEY_VKS
-    return not ("cmd" in families and vk in _COMMAND_RESERVED_VKS)
 
 
 # Keys that produce a character (letters, digits, punctuation, space, keypad

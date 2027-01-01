@@ -16,9 +16,8 @@
     hotkey cancelled / Esc -> stop+discard Recorder, indicator.show_discarded()
 
 Optional features (all off by default, applied live, see _apply_features):
-Fn as a second dictation shortcut, a shortcut that pastes the last dictation
-again, muting other audio while recording (system_mute.py), and the island's
-cancel / confirm buttons.
+Fn as the dictation key in place of the saved shortcut, muting other audio
+while recording (system_mute.py), and the bar's cancel / confirm buttons.
 
 With `tap_to_toggle` (default) a tap (< TAP_MAX_S) latches the recording: it
 goes on until the hotkey is pressed again; a longer hold stops on release.
@@ -55,7 +54,7 @@ Guard rails (see class docstring on each for detail):
     event loop and crash the app.
 
 STATUS: the controller is the single source of truth for "what is Saghi
-doing right now", so the notch island (ui/notch.py) and the menu-bar
+doing right now", so the recording bar (ui/recording_bar.py) and the menu-bar
 icon (ui/tray.py) can never disagree. `_recompute_status()` derives one of
 disabled / recording / processing / error / loading / ready from three
 inputs -- the dictation toggle, the pill's own state (`state_changed`) and
@@ -81,12 +80,12 @@ from .. import history, openrouter, paste, paste_probe, paths, system_mute
 from .. import recorder as recorder_module
 from ..cleanup import finish_dictation
 from ..hotkey import HotkeyListener
-from ..hotkey_spec import shortcuts_conflict
+from ..hotkey_spec import FN_COMBO, active_hotkey
 from ..recorder import Recorder, is_builtin_name, is_silent
 from ..settings import VALID_PILL_MODES, SettingsManager
 from . import sounds, strings
 from .engine_status import EngineStatusBridge
-from .notch import NotchIsland
+from .recording_bar import RecordingBar
 
 logger = logging.getLogger("saghi.ui.dictation")
 
@@ -206,8 +205,6 @@ class DictationController(QObject):
     _escape_raw = Signal()
     # (token, error or None) from the mic-open helper thread, see MIC_OPEN_WAIT_S.
     _mic_open_done = Signal(object, object)
-    # The paste-last shortcut was released (listener thread).
-    _paste_last_raw = Signal()
     # A settings change made off the main thread, hopped onto it.
     _settings_raw = Signal(object)
 
@@ -230,7 +227,7 @@ class DictationController(QObject):
         self._settings_manager = settings_manager
 
         self.recorder = Recorder()
-        self.indicator = NotchIsland()
+        self.indicator = RecordingBar()
         self._hotkey = HotkeyListener(
             combo=settings_manager.current.hotkey,
             on_hold_started=self._hold_started_raw.emit,
@@ -275,7 +272,6 @@ class DictationController(QObject):
         # Optional features: what is applied now, so a settings change only
         # touches what changed, and with a switch off nothing is called.
         self._fn_applied = False
-        self._paste_combo: Optional[str] = None
         self._bar_applied = False
         # SystemMute is built on first use only; _muting = the current
         # recording asked it to mute and has not ended yet.
@@ -283,7 +279,6 @@ class DictationController(QObject):
         self._muting = False
         self._mute_token: Optional[object] = None  # which recording's time limit is running
         self._stop_done = False
-        self._paste_last_raw.connect(self._on_paste_last, Qt.ConnectionType.QueuedConnection)
         self._settings_raw.connect(self._on_settings_changed, Qt.ConnectionType.QueuedConnection)
 
         # Single status source (see module docstring, STATUS). "" until the
@@ -499,23 +494,17 @@ class DictationController(QObject):
 
     def _apply_features(self, settings) -> None:
         """Push the optional switches that changed. Each fails on its own: dictation carries on."""
-        if settings.fn_key != self._fn_applied:
+        use_fn = active_hotkey(settings) == FN_COMBO
+        if use_fn != self._fn_applied:
             try:
-                self._hotkey.set_fn_enabled(settings.fn_key)
-                self._fn_applied = settings.fn_key
+                self._hotkey.set_fn_enabled(use_fn)
+                self._fn_applied = use_fn
+                # The old key's release will never arrive now: a recording it
+                # was holding stays on until the new key, Esc or the bar.
+                if self._recording_active or self._open_token is not None:
+                    self._latched = True
             except Exception:  # noqa: BLE001
-                logger.exception("Could not switch the Fn shortcut")
-
-        combo = None
-        # A shortcut that clashes with the main one (hand-edited file) stays off.
-        if settings.paste_last_enabled and not shortcuts_conflict(settings.hotkey, settings.paste_last_hotkey):
-            combo = settings.paste_last_hotkey
-        if combo != self._paste_combo:
-            try:
-                self._hotkey.set_extra("paste_last", combo, self._paste_last_raw.emit if combo else None)
-                self._paste_combo = combo
-            except Exception:  # noqa: BLE001
-                logger.exception("Could not register the paste-last shortcut")
+                logger.exception("Could not switch the Fn key")
 
         if settings.recording_bar != self._bar_applied:
             try:
@@ -573,27 +562,7 @@ class DictationController(QObject):
         if then is not None:
             then()
 
-    # ---- paste the last dictation again -----------------------------------
-
-    def _on_paste_last(self) -> None:
-        settings = self._settings_manager.current
-        if not settings.paste_last_enabled or not self._enabled or self._stopped:
-            return
-        if self._busy or self._recording_active or self._open_token is not None or self._worker is not None:
-            logger.debug("Paste-last ignored -- a dictation is in progress")
-            return
-        try:
-            rows = history.recent(1)  # dictations only
-            text = finish_dictation(rows[0]["text"]) if rows and (rows[0]["text"] or "").strip() else ""
-            if text:
-                paste.paste_text(text, autopaste=True)
-                return
-        except Exception:  # noqa: BLE001
-            logger.exception("Could not paste the last dictation")
-        if settings.sound_feedback:
-            sounds.play(sounds.ERROR)
-
-    # ---- the island's buttons ---------------------------------------------
+    # ---- the bar's buttons ---------------------------------------------
 
     def _on_cancel_clicked(self) -> None:
         if self._open_token is not None and not self._latched:
@@ -777,6 +746,7 @@ class DictationController(QObject):
         if not self._recording_active:
             return
         self._recording_active = False
+        self._latched = False
 
         try:
             audio = self.recorder.stop()

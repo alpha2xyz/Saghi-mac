@@ -388,7 +388,7 @@ with patch("saghi.login_item.is_supported", return_value=True):
     page.launch_check.setChecked(False)
     check(sm.current.launch_at_login is False and not login_item.is_enabled(), "turning it off removes it")
 
-# The pill / waveform / glass controls were removed (the notch replaces the pill).
+# The pill / waveform / glass controls were removed (the recording bar replaces the pill).
 check(not hasattr(page, "floating_pill_combo") and not hasattr(page, "waveform_style_combo"), "the pill and waveform controls are gone from the page")
 page.tap_toggle_check.setChecked(False)
 check(sm.current.tap_to_toggle is False, "the tap-to-toggle switch saves")

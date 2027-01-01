@@ -6,10 +6,10 @@ direction, per README_AR.md's Arabic-first UI), one shared SaghiEngine
 instance, the main window, and the local API server -- all in one process
 (the model runs on a background thread so the UI stays responsive).
 
-There is no Dock icon. Saghi lives in the notch island and has a menu-bar
+There is no Dock icon. Saghi has a menu-bar
 icon (ui/tray.py, the waveform glyph) with a small menu.
 The main window stays hidden at start-up (except on the very first launch)
-and opens when the island or the menu-bar icon is clicked, or Saghi is
+and opens when the bar or the menu-bar icon is clicked, or Saghi is
 launched again; closing it only hides it (MainWindow.closeEvent). The
 process runs until "إنهاء" (quit) is chosen in the menu-bar menu or
 Configuration.

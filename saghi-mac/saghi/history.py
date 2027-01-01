@@ -133,15 +133,6 @@ def get_entry(entry_id: int) -> Optional[dict]:
         return _row_to_dict(row) if row else None
 
 
-def recent(limit: int = 3, source: str = "dictation") -> list[dict]:
-    """The newest `limit` rows of one source, newest first."""
-    with _connect() as conn:
-        rows = conn.execute(
-            "SELECT * FROM history WHERE source = ? ORDER BY id DESC LIMIT ?", (source, limit)
-        ).fetchall()
-        return [_row_to_dict(r) for r in rows]
-
-
 # Rows whose audio can be transcribed again: our own recordings. (An "api" or
 # "filejob" row's audio_filename is somebody else's file name.)
 _RECORDED_SOURCES = ("dictation", "retry")

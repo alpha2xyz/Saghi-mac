@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-The extra shortcuts: Fn as a second dictation shortcut, trigger shortcuts
-(paste last), conflicts, own-process events and failure safety. Synthetic keys
-and a fake timer; on macOS also real CGEvent objects through the listener's
-_handle_message. No listener is ever started, so no event tap is created.
+Fn as the dictation key (in place of the shortcut), own-process events and
+failure safety. Synthetic keys and a fake timer; on macOS also real CGEvent
+objects through the listener's _handle_message. No listener is ever started, so
+no event tap is created.
 
 Run:
     PYTHONPATH=. <venv>/bin/python dev/test_hotkey_extra.py
@@ -21,9 +21,9 @@ from pynput import keyboard
 from pynput.keyboard import Key, KeyCode
 
 from saghi import hotkey
-from saghi.hotkey import FnStateMachine, HotkeyListener, HotkeyStateMachine, TriggerMachine, globe_key_action
+from saghi.hotkey import FnStateMachine, HotkeyListener, HotkeyStateMachine, globe_key_action
 from saghi.hotkey_labels import hotkey_label
-from saghi.hotkey_spec import is_safe_paste_hotkey, parse_hotkey, shortcuts_conflict
+from saghi.hotkey_spec import parse_hotkey
 
 logging.disable(logging.CRITICAL)  # the failure tests log on purpose
 _checks = 0
@@ -179,15 +179,15 @@ up(hk, FN)
 check(ev == [], "Fn switched on while paused starts paused")
 
 # the hold is thrown away under the controller's feet: it must hear about it
-for name, stopper in (("stop", lambda h: h.stop()), ("pause", lambda h: h.set_paused(True)),
-                      ("fn off", lambda h: h.set_fn_enabled(False))):
+# (switching Fn off is different, see "one dictation key")
+for name, stopper in (("stop", lambda h: h.stop()), ("pause", lambda h: h.set_paused(True))):
     hk, ev, t = listener()
     down(hk, FN)
     t.fire()
     stopper(hk)
     up(hk, FN)
     check(ev == ["start", "cancel"], f"{name} during an Fn hold: one cancel (got {ev})")
-    hk, ev, t = listener()
+    hk, ev, t = listener(fn=False)
     down(hk, Key.ctrl, Key.cmd)
     stopper(hk)
     check(ev == ["start"], f"{name} during a primary hold: nothing new, as before")
@@ -211,7 +211,8 @@ try:
     hk.start()
     down(hk, FN)
     t.fire()
-    hk.set_extra("paste", "alt+vk:9", None)  # needs the active tap: the listener restarts
+    hk.stop()
+    hk.start()
     check(ev == ["start", "cancel"], f"a listener restart during an Fn hold: cancelled (got {ev})")
     hk.stop()
 finally:
@@ -246,193 +247,96 @@ real.handle_release(FN)
 check(got == ["start", "end"], "the real threading.Timer starts the hold")
 check(not any(isinstance(x, threading.Timer) and x.is_alive() for x in threading.enumerate()), "no timer thread left")
 
-# ---- 3. two dictation shortcuts -------------------------------------------------
-print("--- primary + Fn ---")
-hk, ev, t = listener()
-down(hk, Key.ctrl, Key.cmd)
-check(ev == ["start"], "primary holding")
-down(hk, FN)
-up(hk, FN)
-check(ev == ["start"] and not t.made, "Fn during a primary hold: no cancel, no second start")
-up(hk, Key.cmd, Key.ctrl)
-check(ev == ["start", "end"], "the holder's release ends it")
+# ---- 3. one dictation key ---------------------------------------------------------
+print("--- one dictation key ---")
+for primary, held in (("ctrl+cmd", (Key.ctrl, Key.cmd)), ("vk:10", (SECTION,))):
+    hk, ev, t = listener(primary)
+    down(hk, *held)
+    up(hk, *held)
+    check(ev == [] and not t.made, f"Fn on: pressing {primary} starts nothing")
+    down(hk, FN)
+    t.fire()
+    up(hk, FN)
+    check(ev == ["start", "end"], "... and Fn starts")
 
+    hk, ev, t = listener(primary, fn=False)
+    down(hk, FN)
+    up(hk, FN)
+    check(ev == [] and not t.made, f"Fn off: Fn does nothing ({primary})")
+    down(hk, *held)
+    up(hk, *held)
+    check(ev == ["start", "end"], "... and the shortcut works")
+
+    ev.clear()
+    hk.set_fn_enabled(True)
+    down(hk, *held)
+    up(hk, *held)
+    check(ev == [], f"switched to Fn live: {primary} is inert")
+    down(hk, FN)
+    up(hk, FN)
+    check(ev == ["start", "end"] and hk.combo == primary, "... Fn works and the saved shortcut is untouched")
+    ev.clear()
+    hk.set_fn_enabled(False)
+    down(hk, FN)
+    up(hk, FN)
+    down(hk, *held)
+    up(hk, *held)
+    check(ev == ["start", "end"], f"switched back live: {primary} again, Fn nothing")
+
+# the key that was dictating is switched away mid-hold: no callback (the
+# controller keeps the recording), and its release means nothing
 hk, ev, t = listener()
 down(hk, FN)
 t.fire()
-down(hk, Key.ctrl, Key.cmd)
-check(ev == ["start"], "primary's keys during an Fn hold: no cancel, no second start")
-up(hk, Key.cmd, Key.ctrl)
-check(ev == ["start"], "releasing them ends nothing")
+hk.set_fn_enabled(False)
 up(hk, FN)
-check(ev == ["start", "end"], "Fn's release ends it")
+check(ev == ["start"], f"Fn switched off during its hold: forgotten silently (got {ev})")
+down(hk, Key.ctrl, Key.cmd)
+up(hk, Key.ctrl, Key.cmd)
+check(ev == ["start", "start", "end"], "... the shortcut can end the recording")
+hk, ev, t = listener(fn=False)
+down(hk, Key.ctrl, Key.cmd)
+hk.set_fn_enabled(True)
+up(hk, Key.cmd, Key.ctrl)
+check(ev == ["start"], "Fn switched on during a shortcut hold: its release means nothing")
+down(hk, FN)
+up(hk, FN)
+check(ev == ["start", "start", "end"], "... Fn can end the recording")
 
-hk, ev, t = listener("vk:10")
+# latched: nothing is held, the new key stops it
+hk, ev, t = listener(fn=False)
+down(hk, Key.ctrl, Key.cmd)
+up(hk, Key.ctrl, Key.cmd)
+ev.clear()
+hk.set_fn_enabled(True)
+down(hk, FN)
+up(hk, FN)
+check(ev == ["start", "end"], "latched with the shortcut, stopped with Fn")
+
+hk, ev, t = listener()
+down(hk, Key.esc)
+down(hk, Key.esc)
+up(hk, Key.esc)
+down(hk, Key.esc)
+up(hk, Key.esc)
+check(ev == ["esc", "esc"], f"Fn on: Esc still reported once per press (got {ev})")
+ev.clear()
 down(hk, FN)
 t.fire()
-down(hk, SECTION)
-check(ev == ["start"], "single-key primary during an Fn hold: ignored")
-check(hk.should_suppress(10, True) and hk.should_suppress(10, False), "... and still does not type")
-up(hk, SECTION, FN)
-check(ev == ["start", "end"], "then Fn ends it")
-
-hk, ev, t = listener()
-down(hk, FN, Key.ctrl, Key.cmd)
-check(ev == ["start"] and t.made[-1].cancelled, "primary inside Fn's 200 ms: that Fn press dies, primary starts")
-up(hk, Key.cmd, Key.ctrl, FN)
-check(ev == ["start", "end"], "... one start, one end")
-
-# latched: nothing is held, the other shortcut stops it
-hk, ev, t = listener()
-down(hk, Key.ctrl, Key.cmd)
-up(hk, Key.ctrl, Key.cmd)
-ev.clear()
-down(hk, FN)
-up(hk, FN)
-check(ev == ["start", "end"], "latched by primary, stopped with Fn")
-down(hk, FN)
-up(hk, FN)
-ev.clear()
-down(hk, Key.ctrl, Key.cmd)
-up(hk, Key.ctrl, Key.cmd)
-check(ev == ["start", "end"], "latched by Fn, stopped with primary")
-
-hk, ev, t = listener()
-down(hk, FN, Key.esc)
+down(hk, Key.esc)
 up(hk, Key.esc, FN)
-check(ev == ["esc"], "on_escape only once (from the primary)")
+check(ev == ["start", "esc", "cancel"], f"Esc during an Fn hold: discarded (got {ev})")
 
-# ---- 4. trigger shortcuts -------------------------------------------------------
-print("--- extra shortcuts ---")
-
-
-def with_extra(combo="alt+vk:9", primary="ctrl+cmd"):
-    hk, ev, _t = listener(primary, fn=False)
-    fired: list = []
-    check(hk.set_extra("paste", combo, lambda: fired.append(1)), f"{combo} registered")
-    # Synthetic keys are not physically down: no asking the real keyboard.
-    hk._extras["paste"].key_state = None
-    return hk, ev, fired
-
-
-hk, ev, fired = with_extra()
-down(hk, Key.alt, V)
-check(fired == [] and hk.should_suppress(9, True) and hk.should_suppress(9, True), "Option+V down: swallowed, no trigger")
-up(hk, V)
-check(fired == [] and hk.should_suppress(9, False), "V up, Option still held: not yet")
-up(hk, Key.alt)
-check(fired == [1] and ev == [], "all keys up: one trigger, the primary is untouched")
-down(hk, Key.alt_r, V)
-up(hk, Key.alt_r)
-check(fired == [1], "modifier up first: still waiting for V")
-up(hk, V)
-check(fired == [1, 1], "then it triggers")
-
-for extra in (Key.shift, Key.cmd, Key.ctrl):
-    hk, ev, fired = with_extra()
-    down(hk, extra, Key.alt, V)
-    swallowed = hk.should_suppress(9, True)
-    up(hk, V, Key.alt, extra)
-    check(fired == [] and not swallowed, f"extra {extra.name} held: no trigger, not swallowed")
-
-hk, ev, fired = with_extra()
-down(hk, Key.alt, V, A)
-up(hk, A, V, Key.alt)
-check(fired == [], "another key while down: no trigger")
-down(hk, Key.alt, V)
-up(hk, V)
-down(hk, Key.shift)
-up(hk, Key.shift, Key.alt)
-check(fired == [], "a modifier joining before all are up: no trigger")
-down(hk, V, Key.alt)
-up(hk, V, Key.alt)
-check(fired == [], "key before modifier: no trigger")
-down(hk, Key.alt, V)
-up(hk, V, Key.alt)
-check(fired == [1], "the next clean press triggers")
-
-hk, ev, fired = with_extra("alt+cmd")
-down(hk, Key.cmd, Key.alt)
-up(hk, Key.alt)
-check(fired == [], "modifier pair: one still down")
-up(hk, Key.cmd)
-check(fired == [1] and not hk.needs_intercept, "modifier pair triggers when both are up; no intercept")
-down(hk, Key.cmd, Key.alt, V)
-up(hk, V, Key.alt, Key.cmd)
-check(fired == [1], "modifier pair + a letter: no trigger")
-
-hk, ev, fired = with_extra("vk:96")
-down(hk, Key.f5)
-up(hk, Key.f5)
-down(hk, Key.cmd, Key.f5)
-up(hk, Key.f5, Key.cmd)
-check(fired == [1], "single key: exact too")
-
-# a modifier release that got lost
-hk, ev, fired = with_extra()
-machine = hk._extras["paste"]
-machine.key_state = lambda vk: vk == 58
-down(hk, Key.cmd_l)  # never released
-down(hk, Key.alt_l, V)
-up(hk, V, Key.alt_l)
-check(fired == [1], "a stale modifier is dropped when the keyboard says it is up")
-
-# left Option released while right is down arrives as a PRESS: Option stays
-# "held" after both are up, and a plain V must still type (press, then intercept)
-hk, ev, fired = with_extra()
-hk._extras["paste"].key_state = lambda vk: False  # nothing is physically down
-tap = hotkey.make_intercept(hk, lambda vk: vk)
-down(hk, Key.alt_l, Key.alt_r, Key.alt_l)
-up(hk, Key.alt_r)
-for attempt in ("first", "second"):
-    down(hk, V)
-    check(tap(10, 9) == 9, f"{attempt} plain V after a lost Option release: typed")
-    up(hk, V)
-    check(tap(11, 9) == 9 and fired == [], "... and nothing pasted")
-hk._extras["paste"].key_state = lambda vk: vk == 58
-down(hk, Key.alt_l, V)
-check(tap(10, 9) is None, "a real Option+V is still swallowed")
-up(hk, V)
-check(tap(11, 9) is None, "... with its key-up")
-up(hk, Key.alt_l)
-check(fired == [1], "... and triggers")
-
-hk, ev, fired = with_extra()
-down(hk, Key.alt, V)
-hk.stop()
-up(hk, V, Key.alt)
-check(fired == [], "stop forgets a half-done press")
-down(hk, Key.alt, V)
-hk.set_paused(True)
-up(hk, V, Key.alt)
-hk.set_paused(False)
-check(fired == [], "pause forgets it too")
-check(hk.set_extra("paste", None) and not hk.needs_intercept and not hk._extras, "None removes it")
-check(not hk.set_extra("paste", "fn") and not hk.set_extra("paste", "junk") and not hk._extras, "invalid combos are refused")
-
-# ---- 5. conflicts ----------------------------------------------------------------
-print("--- conflicts ---")
-for a, b, want in (
-    ("alt+vk:9", "vk:9+alt", True), ("alt+vk:9", "cmd+vk:9", True), ("vk:10", "vk:10", True),
-    ("alt", "alt+vk:9", True), ("alt+vk:9", "alt_r", True), ("ctrl+cmd", "cmd+vk:9", True),
-    ("ctrl+cmd", "alt+vk:9", False), ("vk:10", "alt+vk:9", False), ("alt+vk:0", "alt+vk:9", False),
-    ("ctrl+alt", "cmd+shift", False), ("alt_l", "alt_r", True), ("fn", "fn", True), ("fn", "alt", False),
-    ("junk", "junk", False),
-):
-    check(shortcuts_conflict(a, b) is want and shortcuts_conflict(b, a) is want, f"conflict({a}, {b}) = {want}")
-
-# ---- 5b. which shortcuts may be "paste last" --------------------------------------
-print("--- paste-last rule ---")
-from saghi import hotkey_spec  # noqa: E402
-
-check(hotkey_spec._F_KEY_VKS == {hotkey._NAMED_KEY_VK[f"f{i}"] for i in range(1, 21)}, "the F-key codes are F1-F20")
-names_of = {hotkey_label(f"vk:{vk}") for vk in hotkey_spec._COMMAND_RESERVED_VKS}
-check(names_of == {*"ACVXZSQWNTPFO", "Space", "Tab"}, f"the reserved Command keys (got {sorted(names_of)})")
-for combo in ("alt+vk:9", "ctrl+vk:9", "shift+vk:9", "cmd+vk:11", "alt+vk:49", "vk:122", "vk:90", "cmd+vk:96"):
-    check(is_safe_paste_hotkey(combo), f"{combo} is allowed")
-for combo in ("alt", "alt_r", "ctrl+cmd", "vk:9", "vk:49", "vk:48", "vk:36", "cmd+vk:9", "cmd_l+vk:0", "cmd_r+vk:12",
-              "cmd+vk:49", "cmd+vk:48", "vk:9+cmd", "fn", "junk", None):
-    check(not is_safe_paste_hotkey(combo), f"{combo} is refused")
+hk, ev, t = listener("vk:10", fn=False)
+check(hk.needs_intercept and hk.should_suppress(10, True) and hk.should_suppress(10, False), "Fn off: the key is swallowed")
+hk.set_fn_enabled(True)
+check(not hk.needs_intercept and not hk.should_suppress(10, True), "Fn on: the saved key types again")
+hk.set_fn_enabled(False)
+down(hk, SECTION)
+check(hk.should_suppress(10, True), "switched back while the key goes down: swallowed")
+hk.set_fn_enabled(True)
+hk.set_fn_enabled(False)
+check(not hk._state._swallowed, "a switch forgets what was swallowed")
 
 # ---- 6. failures stay inside ------------------------------------------------------
 print("--- exceptions ---")
@@ -443,24 +347,16 @@ def boom(*_a):
 
 
 hk = HotkeyListener("ctrl+cmd", on_hold_started=boom, on_hold_ended=boom, timer_factory=(t := Timers()))
-hk.set_fn_enabled(True)
-fired = []
-hk.set_extra("bad", "alt+vk:9", boom)
-hk.set_extra("good", "alt+vk:9", lambda: fired.append(1))
-for machine in hk._extras.values():
-    machine.key_state = None  # synthetic keys are not physically down
 down(hk, Key.ctrl, Key.cmd)
 up(hk, Key.ctrl, Key.cmd)
+hk.set_fn_enabled(True)
 down(hk, FN)
 t.fire()
 up(hk, FN)
-down(hk, Key.alt, V)
-up(hk, V, Key.alt)
-check(fired == [1], "raising callbacks do not escape and do not stop the other shortcuts")
-hk._extras["bad"].should_suppress = boom
-down(hk, Key.alt)
-down(hk, V)
-check(hk.should_suppress(9, True), "a failing shortcut does not stop the others' suppression")
+check(True, "raising callbacks do not escape")
+
+hk, ev, t = listener("vk:179", fn=False)
+check(not hk.should_suppress(179, True), "keycode 179 is never swallowed, even as a saved shortcut")
 
 check(globe_key_action() is None or isinstance(globe_key_action(), int), "globe_key_action never raises")
 
@@ -505,21 +401,9 @@ if sys.platform == "darwin":
     send(lst, cg(63, flags=0x800000, pid=os.getpid()))
     send(lst, cg(63, flags=0, pid=os.getpid()))
     check(ev == [] and len(t.made) == made, "own-process Fn events are ignored")
-    fired = []
-    hk.set_extra("paste", "alt+vk:9", lambda: fired.append(1))
-    alt = Quartz.kCGEventFlagMaskAlternate
-    hk._extras["paste"].key_state = None
-    for e in (cg(58, flags=alt), cg(9, True), cg(9, False), cg(58, flags=0)):
-        Quartz.CGEventSetIntegerValueField(e, Quartz.kCGEventSourceUnixProcessID, os.getpid())
+    for e in (cg(63, flags=0x800000, pid=1), cg(63, flags=0, pid=1)):
         send(lst, e)
-    check(fired == [], "own-process keys never trigger")
-    for e in (cg(58, flags=alt), cg(9, True), cg(9, False), cg(58, flags=0)):
-        send(lst, e)
-    check(fired == [1], "the same keys from elsewhere trigger")
-    injected = [cg(58, flags=alt, pid=1), cg(9, True, pid=1), cg(9, False, pid=1), cg(58, flags=0, pid=1)]
-    for e in injected:
-        send(lst, e)
-    check(fired == [1, 1], "events injected by another process count as real")
+    check(ev == ["start", "end"], "events injected by another process count as real")
 
     enabled = []
     real_enable = Quartz.CGEventTapEnable
@@ -594,23 +478,29 @@ if sys.platform == "darwin":
     try:
         hk, ev, t = listener(fn=False)
         hk.start()
-        check("darwin_intercept" not in captured[-1], "modifier-only, nothing extra: no active tap")
+        check("darwin_intercept" not in captured[-1], "modifier-only: no active tap")
         n = len(captured)
         hk.set_fn_enabled(True)
-        hk.set_extra("paste", "alt+cmd", None)
-        check(len(captured) == n, "adding Fn or a modifier-only extra: no restart, no active tap")
-        hk.set_extra("paste", "alt+vk:9", None)
-        check("darwin_intercept" in captured[-1] and "stopped" in captured, "a key extra restarts with the active tap")
+        check(len(captured) == n, "Fn on a modifier-only shortcut: no restart")
+        hk.stop()
+
+        hk, ev, t = listener("vk:10", fn=False)
+        hk.start()
         intercept = captured[-1]["darwin_intercept"]
-        hk._on_press(Key.alt)
-        other, own = cg(9, True), cg(9, True, pid=os.getpid())
+        own, other = cg(10, True, pid=os.getpid()), cg(10, True)
         check(intercept(10, own) is own, "the intercept passes our own events")
-        check(intercept(10, other) is None, "... and drops the extra's key")
+        check(intercept(10, other) is None, "... and drops the shortcut's key")
+        intercept(11, other)
+        hk.set_fn_enabled(True)
+        check("darwin_intercept" not in captured[-1] and "stopped" in captured, "Fn on: restarted without the active tap")
+        hk.set_fn_enabled(False)
+        check("darwin_intercept" in captured[-1], "Fn off: the active tap is back")
+        hk.stop()
+
         n = len(captured)
-        hk.set_extra("paste", "cmd+vk:9", None)
-        check(len(captured) == n, "same answer: no restart")
-        hk.set_extra("paste", None)
-        check("darwin_intercept" not in captured[-1], "removed: back to listen-only")
+        hk, ev, t = listener("vk:10")  # Fn already on at start-up
+        hk.start()
+        check(len(captured) == n + 1 and "darwin_intercept" not in captured[-1], "started with Fn on: listen-only")
         hk.stop()
     finally:
         hotkey._listener_class = real_class

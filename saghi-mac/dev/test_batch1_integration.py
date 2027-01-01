@@ -4,15 +4,15 @@ The optional features wired together (all off by default), driven with fakes
 only: no microphone, model, keyboard listener, speaker, CoreAudio, clipboard,
 LaunchAgent or real data dir.
 
-  1. settings: the seven fields, their defaults and coercion
+  1. settings: the optional fields, their defaults and coercion; old files still load
   2. every switch off: no new call is made, tones play as before
-  3. Fn / paste-last / bar applied at start and live (also from another thread)
+  3. Fn / bar applied at start and live (also from another thread, and mid-recording)
   4. mute: every way a recording ends puts the sound back
-  5. the island's confirm / cancel buttons, also during a slow mic open
-  6. paste the last dictation
+  5. the bar's confirm / cancel buttons, also during a slow mic open
+  6. Fn as the one dictation key: Home, tray and recorder
   7. the wav's name in the history row
-  8. the settings card: rows, Fn warning, shortcut conflicts
-  9. the window and app.build(): History, Home, crash recovery, quit
+  8. the settings card: rows, Fn warning
+  9. the window and app.build(): History, crash recovery, quit
 
 Run from saghi-mac/:
     QT_QPA_PLATFORM=offscreen PYTHONPATH=. SAGHI_DATA_DIR=$(mktemp -d) <venv>/bin/python dev/test_batch1_integration.py
@@ -41,6 +41,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from saghi import history, login_item, paths, recorder, settings as settings_module, system_mute  # noqa: E402
 from saghi import hotkey as hotkey_module  # noqa: E402
+from saghi import hotkey_spec  # noqa: E402
 from saghi.engine import TranscribeResult  # noqa: E402
 from saghi.settings import SettingsManager  # noqa: E402
 from saghi.ui import dictation as dictation_module  # noqa: E402
@@ -48,6 +49,7 @@ from saghi.ui import sounds, strings  # noqa: E402
 from saghi.ui.engine_status import EngineStatusBridge  # noqa: E402
 
 _checks = 0
+hotkey_spec.fn_supported = lambda: True  # Fn is macOS only; the logic is tested everywhere
 
 
 def check(condition: bool, message: str) -> None:
@@ -59,7 +61,7 @@ def check(condition: bool, message: str) -> None:
 
 # ---- fakes -----------------------------------------------------------------
 
-log: list = []  # one ordered trail: tones, mute calls, shortcut registrations
+log: list = []  # one ordered trail: tones, mute calls
 
 
 class _FakeListener:
@@ -71,7 +73,6 @@ class _FakeListener:
         self.combo = combo
         self.callbacks = callbacks
         self.calls: list = []
-        self.extras: dict = {}
         self.fn = False
         self.paused = False
         _FakeListener.last = self
@@ -83,14 +84,6 @@ class _FakeListener:
     def set_fn_enabled(self, enabled):
         self.fn = enabled
         self.calls.append(("fn", enabled, threading.current_thread() is threading.main_thread()))
-
-    def set_extra(self, name, combo, on_trigger=None):
-        self.calls.append(("extra", name, combo, threading.current_thread() is threading.main_thread()))
-        if combo is None:
-            self.extras.pop(name, None)
-        else:
-            self.extras[name] = (combo, on_trigger)
-        return True
 
     def set_paused(self, paused):
         self.paused = paused
@@ -201,17 +194,23 @@ def settle(seconds=0.05):
 
 # ---- 1. settings ------------------------------------------------------------
 print("--- 1. settings ---")
-NEW = ("fn_key", "paste_last_enabled", "mute_while_dictating", "recording_bar", "retranscribe_button", "home_recent")
+NEW = ("fn_key", "mute_while_dictating", "recording_bar", "retranscribe_button")
 d = settings_module.Settings()
-check(all(getattr(d, n) is False for n in NEW), "the six switches default to off")
-check(d.paste_last_hotkey == "alt+vk:9", "paste-last defaults to Option+V")
-bad = settings_module._coerce({**{n: "yes" for n in NEW}, "paste_last_hotkey": "nonsense"})
-check(all(getattr(bad, n) is False for n in NEW) and bad.paste_last_hotkey == "alt+vk:9", "bad values fall back")
-good = settings_module._coerce({**{n: True for n in NEW}, "paste_last_hotkey": "cmd+vk:11"})
-check(all(getattr(good, n) is True for n in NEW) and good.paste_last_hotkey == "cmd+vk:11", "good values are kept")
-for reserved in ("cmd+vk:9", "alt", "vk:9", "cmd_r+vk:48"):
-    check(settings_module._coerce({"paste_last_hotkey": reserved}).paste_last_hotkey == "alt+vk:9",
-          f"a hand-edited {reserved} falls back to Option+V")
+check(all(getattr(d, n) is False for n in NEW), "the switches default to off")
+bad = settings_module._coerce({n: "yes" for n in NEW})
+check(all(getattr(bad, n) is False for n in NEW), "bad values fall back")
+good = settings_module._coerce({n: True for n in NEW})
+check(all(getattr(good, n) is True for n in NEW), "good values are kept")
+# A file written while the two dropped features existed.
+settings_module.settings_path().parent.mkdir(parents=True, exist_ok=True)
+settings_module.settings_path().write_text(json.dumps(
+    {"paste_last_enabled": True, "paste_last_hotkey": "alt+vk:9", "home_recent": True, "fn_key": True, "hotkey": "vk:10"}
+), encoding="utf-8")
+old = settings_module.load()
+check(old.fn_key is True and old.hotkey == "vk:10", "a file with removed keys loads, the rest is kept")
+check(not any(k in old.to_dict() for k in ("paste_last_enabled", "paste_last_hotkey", "home_recent")),
+      "the removed keys are dropped")
+settings_module.settings_path().unlink()
 
 # ---- controller ------------------------------------------------------------
 engine = _FakeEngine()
@@ -221,8 +220,8 @@ sm.update(hotkey="vk:10", tap_to_toggle=True, sound_feedback=True, autopaste=Tru
           openrouter_enabled=False)
 
 opens: list = []
-_real_set_opens = dictation_module.NotchIsland.set_opens
-dictation_module.NotchIsland.set_opens = lambda self, v: (opens.append(v), _real_set_opens(self, v))
+_real_set_opens = dictation_module.RecordingBar.set_opens
+dictation_module.RecordingBar.set_opens = lambda self, v: (opens.append(v), _real_set_opens(self, v))
 
 controller = dictation_module.DictationController(engine, engine_status, sm)
 hk = controller._hotkey
@@ -274,7 +273,7 @@ settle()
 sm.update(language="ar")
 controller.stop()
 controller._stopped = False
-check(hk.calls == [] and opens == [], f"no Fn, extra or bar call at all (got {hk.calls} {opens})")
+check(hk.calls == [] and opens == [], f"no Fn or bar call at all (got {hk.calls} {opens})")
 check(_FakeMute.made == 0, "SystemMute was never constructed")
 
 # ---- 3. live apply -----------------------------------------------------------
@@ -283,36 +282,65 @@ sm.update(fn_key=True)
 check(hk.calls == [("fn", True, True)], "Fn switched on once")
 sm.update(language="ar")
 check(len(hk.calls) == 1, "an unrelated change registers nothing again")
-sm.update(paste_last_enabled=True)
-check(hk.extras["paste_last"][0] == "alt+vk:9", "paste-last registered")
-sm.update(paste_last_hotkey="cmd+vk:9")
-check(hk.extras["paste_last"][0] == "cmd+vk:9", "new paste shortcut registered")
-sm.update(hotkey="ctrl+cmd")
-check("paste_last" not in hk.extras, "a clash with the main shortcut (hand-edited file) is not registered")
-sm.update(hotkey="vk:10", paste_last_hotkey="alt+vk:9")
-check(hk.extras["paste_last"][0] == "alt+vk:9", "registered again once the clash is gone")
-sm.update(paste_last_enabled=False, fn_key=False)
-check(hk.extras == {} and hk.fn is False, "both switched off again")
+sm.update(fn_key=False)
+check(hk.fn is False and sm.current.hotkey == "vk:10", "switched off again, the shortcut as it was")
 sm.update(recording_bar=True)
-check(opens == [True] and controller.indicator.opens, "bar on: the island opens")
+check(opens == [True] and controller.indicator.opens, "bar on: the bar opens")
 sm.update(recording_bar=False)
 check(opens == [True, False] and not controller.indicator.opens, "bar off again")
 hk.calls.clear()
-t = threading.Thread(target=lambda: sm.update(fn_key=True, paste_last_enabled=True))
+t = threading.Thread(target=lambda: sm.update(fn_key=True))
 t.start()
 t.join()
 check(hk.calls == [], "nothing registered on the other thread")
-check(pump(lambda: len(hk.calls) == 2) and all(c[-1] for c in hk.calls), "registered on the main thread")
-sm.update(fn_key=False, paste_last_enabled=False)
+check(pump(lambda: len(hk.calls) == 1) and all(c[-1] for c in hk.calls), "registered on the main thread")
+sm.update(fn_key=False)
 
-sm.update(fn_key=True, recording_bar=True, paste_last_enabled=True)
+sm.update(fn_key=True, recording_bar=True)
 second = dictation_module.DictationController(engine, engine_status, sm)
-check(second._hotkey.fn and "paste_last" in second._hotkey.extras and second.indicator.opens,
-      "switches that are already on are applied at start")
+check(second._hotkey.fn and second.indicator.opens, "switches that are already on are applied at start")
 second.indicator.hide()
-sm.update(fn_key=False, recording_bar=False, paste_last_enabled=False)
+sm.update(fn_key=False, recording_bar=False)
 sm._listeners.remove(second._on_settings_changed)
 controller._hotkey = hk
+
+# the key is switched in the middle of a recording: it must still be endable
+for was_on in (False, True):
+    sm.update(fn_key=was_on)
+    label = "Fn switched off" if was_on else "Fn switched on"
+    for ending in ("new key", "Esc", "bar"):
+        for latched in (True, False):
+            rec = fresh()
+            press()
+            if latched:
+                release(0.1)
+            sm.update(fn_key=not was_on)
+            check(controller._recording_active and controller._latched,
+                  f"{label} during a {'latched' if latched else 'held'} recording: it goes on")
+            if ending == "new key":
+                press()
+                release(0.1)
+            elif ending == "Esc":
+                controller._on_cancelled()
+            else:
+                controller._on_confirm_clicked()
+            done()
+            check(not controller._recording_active and not controller._busy, f"... ended by the {ending}")
+            sm.update(fn_key=was_on)
+sm.update(fn_key=False)
+
+# the old key's "ended" was already queued when the switch flipped
+fresh()
+press()
+sm.update(fn_key=True)
+controller._on_hold_ended()
+done()
+check(not controller._recording_active and not controller._latched, "a late release ends it and leaves nothing latched")
+fresh()
+press()
+check(controller._recording_active, "... so the next press starts a new recording")
+controller._on_cancelled()
+sm.update(fn_key=False)
 
 # ---- 4. mute: every exit restores -------------------------------------------
 print("--- 4. mute ---")
@@ -551,55 +579,37 @@ check(controller._latched, "the hotkey works normally afterwards")
 press()
 done()
 
-# ---- 6. paste the last dictation ----------------------------------------------
-print("--- 6. paste last ---")
-sm.update(mute_while_dictating=False, paste_last_enabled=True)
-trigger = hk.extras["paste_last"][1]
-history.clear_all()
-log.clear()
-pasted.clear()
-trigger()
-check(pasted == [] and log == [], "nothing happens before the event loop (queued)")
-settle()
-check(pasted == [] and log == [("tone", ERROR)], "empty history: the error sound only")
+# ---- 6. one dictation key, everywhere it is shown ----------------------------
+print("--- 6. the active key ---")
+sm.update(mute_while_dictating=False)
+from saghi.ui.home_page import HomePage  # noqa: E402
+from saghi.ui.tray import SaghiTray  # noqa: E402
+
+FN_SHOWN = strings.isolate_ltr("Fn")
+home = HomePage(sm)
+tray = SaghiTray(None, engine_status, lambda: None, controller, settings_manager=sm)
 
 
-def add(source, text):
-    return history.add_entry(source=source, language="ar", cleanup_level="light", duration_s=1.0, inference_s=0.0,
-                             raw_text=text, text=text)
+def shown():
+    return home.hotkey_cap.text(), tray._hint_action.text()
 
 
-add("dictation", "الأول")
-add("dictation", "الأخير")
-add("filejob", "ملف")
-add("retry", "إعادة")
-count = history.count()
-log.clear()
-probed.clear()
-t = threading.Thread(target=trigger)
-t.start()
-t.join()
-settle()
-check(pasted == [(dictation_module.finish_dictation("الأخير"), True)], f"pastes the newest dictation (got {pasted})")
-check(history.count() == count and probed == [] and log == [], "no history row, no probe, no sound")
-pasted.clear()
-for attr, value in (("_busy", True), ("_recording_active", True), ("_open_token", object()), ("_worker", object())):
-    old = getattr(controller, attr)
-    setattr(controller, attr, value)
-    trigger()
-    settle()
-    setattr(controller, attr, old)
-    check(pasted == [], f"ignored while {attr} is set")
-fresh()
-press()
-trigger()
-settle()
-check(pasted == [], "ignored while recording")
-controller._on_cancelled()
-sm.update(paste_last_enabled=False)
-trigger()
-settle()
-check(pasted == [], "switch off: a late trigger does nothing")
+saved = shown()
+check("Fn" not in saved[0] + saved[1], "Fn off: Home and tray show the saved shortcut")
+sm.update(fn_key=True)
+check(FN_SHOWN in shown()[0] and shown()[1] == strings.hotkey_hint("fn") and FN_SHOWN in shown()[1],
+      f"Fn on: Home and tray show Fn (got {shown()!r})")
+start_home = HomePage(sm)
+start_tray = SaghiTray(None, engine_status, lambda: None, controller, settings_manager=sm)
+check((start_home.hotkey_cap.text(), start_tray._hint_action.text()) == shown(), "...also when built with Fn already on")
+sm.update(fn_key=False)
+check(shown() == saved and sm.current.hotkey == "vk:10", "Fn off again: the old shortcut is back at once")
+hotkey_spec.fn_supported = lambda: False
+hk.calls.clear()
+sm.update(fn_key=True)
+check(hk.calls == [] and hk.fn is False and shown() == saved, "no Fn on this platform: the shortcut keeps working")
+sm.update(fn_key=False)
+hotkey_spec.fn_supported = lambda: True
 
 # ---- 7. recording name -------------------------------------------------------
 print("--- 7. recording linked to its row ---")
@@ -644,17 +654,16 @@ from saghi.ui.settings_page import SettingsPage  # noqa: E402
 
 globe = {"value": None}
 hotkey_module.globe_key_action = lambda: globe["value"]
-sm.update(hotkey="vk:10", paste_last_hotkey="alt+vk:9")
+sm.update(hotkey="vk:10")
 page = SettingsPage(sm)
 section = page.section_widget("dictation")
 section.resize(600, 1400)
 section.show()
 settle()
-switches = [page.fn_check, page.bar_check, page.mute_check, page.paste_last_check, page.retry_check, page.recent_check]
+switches = [page.fn_check, page.bar_check, page.mute_check, page.retry_check]
 tops = [s.mapTo(section, s.rect().topLeft()).y() for s in switches]
 check(tops == sorted(tops), "rows in the agreed order")
 check(not any(s.isChecked() for s in switches), "all off")
-check(not page.paste_hotkey_row.isVisible(), "no shortcut row while paste-last is off")
 check(not page.fn_warning.isVisible(), "no Fn warning while Fn is off")
 page.fn_check.setChecked(True)
 check(page.fn_warning.isVisible(), "Fn switched on: warning while the Globe setting is unset")
@@ -667,50 +676,28 @@ for value, shown in ((0, False), (2, True), (0, False)):
     section.show()
     check(page.fn_warning.isVisible() is shown, f"re-read on show: globe action {value}")
 page.fn_check.setChecked(False)
-for switch, field in zip(switches, ("fn_key", "recording_bar", "mute_while_dictating", "paste_last_enabled",
-                                    "retranscribe_button", "home_recent")):
+for switch, field in zip(switches, ("fn_key", "recording_bar", "mute_while_dictating", "retranscribe_button")):
     switch.setChecked(True)
     check(getattr(sm.current, field) is True, f"the switch writes {field}")
-check(page.paste_hotkey_row.isVisible() and not page.paste_note.isVisible(), "shortcut row shows, no warning")
+    switch.setChecked(False)
 
-page.paste_recorder._finish("vk:10")
-check(sm.current.paste_last_hotkey == "alt+vk:9" and page.paste_recorder.hotkey == "alt+vk:9", "clash refused, old kept")
-check(page.paste_note.text() == strings.SETTINGS_PASTE_CONFLICT and page.paste_note.isVisible(), "with a message")
-for reserved in ("cmd+vk:9", "alt_r", "vk:11"):
-    page.paste_recorder._finish(reserved)
-    check(sm.current.paste_last_hotkey == "alt+vk:9" and page.paste_recorder.hotkey == "alt+vk:9"
-          and page.paste_note.text() == strings.SETTINGS_PASTE_RESERVED, f"{reserved} refused, old kept, with a message")
-page.paste_recorder._finish("cmd+vk:11")
-check(sm.current.paste_last_hotkey == "cmd+vk:11" and not page.paste_note.isVisible(), "a free shortcut is saved")
-page.hotkey_recorder._finish("cmd")
-check(sm.current.hotkey == "vk:10" and page.hotkey_recorder.hotkey == "vk:10", "main into a clash: refused")
-check(page.hotkey_note.text() == strings.SETTINGS_HOTKEY_CONFLICT_PASTE, "with a message")
-page._on_hotkey_reset()  # default ctrl+cmd clashes with the Command shortcut
-check(sm.current.hotkey == "vk:10" and page.hotkey_note.text() == strings.SETTINGS_HOTKEY_CONFLICT_PASTE,
-      "reset to a clashing default: refused")
-page.paste_recorder._finish("alt+vk:9")
-page._on_hotkey_reset()
-check(sm.current.hotkey == "ctrl+cmd", "reset works when there is no clash")
-page.paste_last_check.setChecked(False)
-page.hotkey_recorder._finish("alt+cmd")
-check(sm.current.hotkey == "alt+cmd", "paste-last off: the main shortcut is free, as before")
-page.paste_last_check.setChecked(True)
-check(page.paste_note.text() == strings.SETTINGS_PASTE_CONFLICT, "turning on with a clash says so")
-
+recorder_widget = page.hotkey_recorder
+check(recorder_widget.isEnabled() and page.hotkey_reset_btn.isVisible() and page.hotkey_note.isVisible(),
+      "Fn off: recorder, reset link and the bare-key warning")
 captures: list = []
 page.hotkey_capture_changed.connect(captures.append)
-page.hotkey_recorder.start_recording()
-page.paste_recorder.start_recording()
-page.hotkey_recorder.cancel_recording()  # offscreen: no focus-out to do it
-check(captures and all(captures), f"moving between recorders never unpauses (got {captures})")
-page.paste_recorder.cancel_recording()
-check(captures[-1] is False, "unpaused once neither records")
-page.paste_recorder.start_recording()
-page.paste_last_check.setChecked(False)
-check(captures[-1] is False and not page.paste_recorder.is_recording, "hiding the recorder unpauses")
+recorder_widget.start_recording()
+page.fn_check.setChecked(True)
+check(not recorder_widget.isEnabled() and not recorder_widget.is_recording and captures[-1] is False,
+      "Fn on: recorder disabled, a recording in progress is dropped and the hotkey unpaused")
+check(not page.hotkey_reset_btn.isVisible() and not page.hotkey_note.isVisible() and sm.current.hotkey == "vk:10",
+      "... no reset link or warning, the saved shortcut untouched")
+start_page = SettingsPage(sm)
+check(not start_page.hotkey_recorder.isEnabled(), "built with Fn on: disabled from the start")
+page.fn_check.setChecked(False)
+check(recorder_widget.isEnabled() and page.hotkey_reset_btn.isVisible() and page.hotkey_note.isVisible(),
+      "Fn off again: everything back")
 section.hide()
-for field in ("fn_key", "recording_bar", "mute_while_dictating", "retranscribe_button", "home_recent"):
-    sm.update(**{field: False})
 sm.update(hotkey="vk:10")
 
 # ---- 9. window and app.build() --------------------------------------------------
@@ -718,11 +705,10 @@ print("--- 9. window and app wiring ---")
 from saghi import engines  # noqa: E402
 from saghi.ui import app as app_module  # noqa: E402
 from saghi.ui.history_page import HistoryPage  # noqa: E402
-from saghi.ui.home_page import HomePage  # noqa: E402
 
 page_calls: list = []
 for cls, method in ((HistoryPage, "set_retry_context"), (HistoryPage, "set_retry_enabled"),
-                    (HistoryPage, "set_busy_check"), (HistoryPage, "shutdown"), (HomePage, "set_recent_enabled")):
+                    (HistoryPage, "set_busy_check"), (HistoryPage, "shutdown")):
     real = getattr(cls, method)
     setattr(cls, method, lambda self, *a, _r=real, _n=method: (page_calls.append((_n, a)), _r(self, *a))[1])
 
@@ -746,13 +732,13 @@ check(log == [("recover",)] and _FakeMute.made == made + 1, "a leftover marker i
 done_names = [n for n, _ in page_calls]
 check(done_names == ["set_retry_context", "set_busy_check"], f"switches off: pages only get their context ({done_names})")
 page_calls.clear()
-ctx.settings_manager.update(retranscribe_button=True, home_recent=True)
-check(page_calls == [("set_retry_enabled", (True,)), ("set_recent_enabled", (True,))], "switched on live")
+ctx.settings_manager.update(retranscribe_button=True)
+check(page_calls == [("set_retry_enabled", (True,))], "switched on live")
 page_calls.clear()
 ctx.settings_manager.update(language="ar")
 check(page_calls == [], "not called again for an unrelated change")
-ctx.settings_manager.update(retranscribe_button=False, home_recent=False)
-check(page_calls == [("set_retry_enabled", (False,)), ("set_recent_enabled", (False,))], "switched off live")
+ctx.settings_manager.update(retranscribe_button=False)
+check(page_calls == [("set_retry_enabled", (False,))], "switched off live")
 busy = ctx.main_window.history_page._busy_check
 for status, expected in (("recording", True), ("processing", True), ("ready", False), ("error", False)):
     ctx.dictation._status = status

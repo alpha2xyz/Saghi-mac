@@ -88,19 +88,15 @@ page):
 
     Optional features, every switch off by default:
 
-    fn_key                  bool  default False -- Fn alone also dictates,
-                                    next to the main shortcut
-    paste_last_enabled      bool  default False -- a shortcut that pastes the
-                                    last dictation again
-    paste_last_hotkey       str   default "alt+vk:9" (Option+V), same format
-                                    as hotkey
+    fn_key                  bool  default False -- Fn alone is the dictation
+                                    key; the saved hotkey does nothing while
+                                    this is on (macOS only)
     mute_while_dictating    bool  default False -- mute the Mac's output while
                                     recording (system_mute.py)
-    recording_bar           bool  default False -- open the notch island with
+    recording_bar           bool  default False -- a floating bar with
                                     cancel / confirm buttons while recording
     retranscribe_button     bool  default False -- "transcribe again" on the
                                     History page (needs save_recordings)
-    home_recent             bool  default False -- newest dictations on Home
 """
 
 from __future__ import annotations
@@ -113,7 +109,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from . import paths
-from .hotkey_spec import is_safe_paste_hotkey, normalize_hotkey
+from .hotkey_spec import normalize_hotkey
 
 logger = logging.getLogger("saghi.settings")
 
@@ -129,7 +125,6 @@ VALID_RETENTION_DAYS = (0, 7, 30, 90)
 VALID_PILL_MODES = ("always", "active")
 VALID_ENGINES = ("pytorch", "gguf")
 VALID_GGUF_VARIANTS = ("fast", "full")
-DEFAULT_PASTE_LAST_HOTKEY = "alt+vk:9"  # Option+V
 
 
 @dataclass
@@ -159,12 +154,9 @@ class Settings:
     gguf_variant: str = "fast"
     minutes_model: str = ""
     fn_key: bool = False
-    paste_last_enabled: bool = False
-    paste_last_hotkey: str = DEFAULT_PASTE_LAST_HOTKEY
     mute_while_dictating: bool = False
     recording_bar: bool = False
     retranscribe_button: bool = False
-    home_recent: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -193,9 +185,6 @@ def _coerce(data: dict) -> Settings:
     if s.language not in VALID_LANGUAGES:
         s.language = defaults.language
     s.hotkey = normalize_hotkey(s.hotkey, defaults.hotkey)
-    s.paste_last_hotkey = normalize_hotkey(s.paste_last_hotkey, defaults.paste_last_hotkey)
-    if not is_safe_paste_hotkey(s.paste_last_hotkey):
-        s.paste_last_hotkey = defaults.paste_last_hotkey
     if s.microphone is not None and not isinstance(s.microphone, str):
         s.microphone = defaults.microphone
     if s.waveform_color is not None and not isinstance(s.waveform_color, str):
@@ -232,11 +221,9 @@ def _coerce(data: dict) -> Settings:
         "auto_check_updates",
         "glass_effect",
         "fn_key",
-        "paste_last_enabled",
         "mute_while_dictating",
         "recording_bar",
         "retranscribe_button",
-        "home_recent",
     ):
         if not isinstance(getattr(s, bool_field), bool):
             setattr(s, bool_field, getattr(defaults, bool_field))

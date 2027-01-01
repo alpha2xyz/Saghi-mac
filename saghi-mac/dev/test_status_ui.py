@@ -17,7 +17,7 @@ microphone, no hotkey listener, no real data dir:
      pill" toggle bound to settings, and the old constructor (no controller,
      no settings) still works.
 
-The notch island (ui/notch.py) and SF Symbols (ui/sf_symbols.py) are written in
+The recording bar (ui/recording_bar.py) and SF Symbols (ui/sf_symbols.py) are written in
 parallel with this feature; where the real module does not have the needed
 API yet, a small stand-in is used instead (the run says which).
 
@@ -116,7 +116,7 @@ from saghi import history, paths  # noqa: E402
 from saghi.engine import TranscribeResult  # noqa: E402
 from saghi.settings import SettingsManager  # noqa: E402
 from saghi.ui import dictation as dictation_module  # noqa: E402
-from saghi.ui.notch import NotchIsland  # noqa: E402
+from saghi.ui.recording_bar import RecordingBar  # noqa: E402
 from saghi.ui import strings  # noqa: E402
 from saghi.ui.dictation import DictationController  # noqa: E402
 from saghi.ui.engine_status import EngineStatusBridge  # noqa: E402
@@ -128,10 +128,10 @@ _PILL_API = (
 )
 
 
-# The controller drives the notch island (ui/notch.py); spy on the real class.
-_real_pill = NotchIsland
+# The controller drives the recording bar (ui/recording_bar.py); spy on the real class.
+_real_pill = RecordingBar
 _missing = [n for n in _PILL_API if not hasattr(_real_pill, n)]
-assert not _missing, f"NotchIsland is missing part of the controller's API: {_missing}"
+assert not _missing, f"RecordingBar is missing part of the controller's API: {_missing}"
 _PillBase = _real_pill
 _pill_is_real = True
 
@@ -166,11 +166,11 @@ class _SpyPill(_PillBase):
         super().hide()
 
     def show_discarded(self) -> None:
-        # NotchIsland API; the pill has no separate discard animation.
+        # RecordingBar API; the pill has no separate discard animation.
         self.hide_indicator()
 
 
-dictation_module.NotchIsland = _SpyPill  # the controller's island class, swapped for the pill under test
+dictation_module.RecordingBar = _SpyPill  # the controller's bar class, swapped for the pill under test
 
 
 class _FakeRecorder:
@@ -604,7 +604,7 @@ if _pill_is_real:
                                      Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
     pill.mouseReleaseEvent(QMouseEvent(QMouseEvent.Type.MouseButtonRelease, centre, glob, Qt.MouseButton.LeftButton,
                                        Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
-    check(opened_by_pill == [], "a click on the resting notch never opens Saghi (owner's decision, 2026-11-27)")
+    check(opened_by_pill == [], "a click on the resting bar never opens Saghi (owner's decision, 2026-11-27)")
 
 # A failed first model load does not leave 'loading' on the pill and the menu bar forever.
 bad_engine = _FailingEngine()

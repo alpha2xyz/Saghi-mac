@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
-Tests for "transcribe again" on the History page and the last dictations on
-Home (fake engine, temp data dir: no model, no network).
+Tests for "transcribe again" on the History page (fake engine, temp data dir: no model, no network).
 
 Run:
     QT_QPA_PLATFORM=offscreen PYTHONPATH=. SAGHI_DATA_DIR=$(mktemp -d) <venv>/bin/python dev/test_history_retry.py
@@ -131,17 +130,14 @@ check(history.recording_for(e) is None, "legacy row: two matches means none")
 check(history.recording_for(dict(e, audio_filename="gone.wav")) is None,
       "a named but missing file does not fall back to matching")
 
-# ---- recent / stats ------------------------------------------------------------------
+# ---- stats -----------------------------------------------------------------------------
 reset()
-check(history.recent() == [], "recent() of an empty history")
 for i in range(4):
     add(f"إملاء {i}")
 add("ملف", source="filejob")
 before = history.stats()
 add("same words again", source="retry")
 check(history.stats() == before, "stats() skips retry rows")
-check([r["text"] for r in history.recent()] == ["إملاء 3", "إملاء 2", "إملاء 1"], "recent(): newest 3 dictations only")
-check(history.recent(1, source="retry")[0]["text"] == "same words again", "recent() takes a source")
 
 # ---- History page: switch off is today's page ------------------------------------
 reset()
@@ -310,49 +306,5 @@ check(True, "shutdown twice is fine")
 
 page.set_retry_enabled(False)
 check(page.retry_row.isHidden(), "switching off hides the button")
-
-# ---- Home --------------------------------------------------------------------------
-reset()
-home = HomePage(sm)
-check(home.recent_box.isHidden(), "the recent card is hidden by default")
-add("قبل التفعيل")
-home.refresh()
-check(home.recent_box.isHidden() and not home.recent_rows, "...even with history")
-history.clear_all()
-home.set_recent_enabled(True)
-check(home.recent_box.isHidden(), "enabled with an empty history: still hidden")
-for text in ("أول", "ثاني", "Zoom غدًا الساعة 4\nسطر ثاني", "رابع"):
-    add(text)
-add("ملف", source="filejob")
-add("إعادة", source="retry")
-home.show()
-app.processEvents()
-check(not home.recent_box.isHidden() and len(home.recent_rows) == 3, "shown with the newest 3 dictations")
-check([r.line.text().lstrip("\u200f") for r in home.recent_rows] == ["رابع", "Zoom غدًا الساعة 4", "ثاني"],
-      "first line only, newest first")
-check(home.recent_rows[1].line.text().startswith("\u200f"), "an English first word keeps right-to-left order")
-
-row = home.recent_rows[1]
-row.copy_btn.click()
-check(QApplication.clipboard().text() == "Zoom غدًا الساعة 4\nسطر ثاني", "copy puts the whole text on the clipboard")
-check(row.copied and row.copy_btn.toolTip() == strings.HOME_RECENT_COPIED, "...and shows the tick")
-home.refresh()
-check(home.recent_rows[1] is row and row.copied, "the tick survives the refresh timer")
-check(wait_until(lambda: not row.copied, timeout=3), "the tick goes away by itself")
-row.copy_btn.click()
-add("خامس")
-home.refresh()
-check(home.recent_rows[1] is not row and home.recent_rows[0].line.text().endswith("خامس"), "a new dictation rebuilds")
-app.processEvents()
-check(wait_until(lambda: True), "the old rows are deleted without errors")
-history.clear_all()
-home.refresh()
-check(home.recent_box.isHidden(), "history cleared: hidden again")
-add("جديد")
-home.refresh()
-check(not home.recent_box.isHidden() and len(home.recent_rows) == 1, "one dictation, one row")
-home.set_recent_enabled(False)
-check(home.recent_box.isHidden(), "switching off hides the card")
-home.close()
 
 print(f"\nALL PASSED ({_checks} checks)")
