@@ -359,6 +359,7 @@ HOTKEY_LABELS = {
     "shift+cmd": isolate_ltr("Shift ⇧ + Command ⌘"),
     "ctrl+alt": isolate_ltr("Control ⌃ + Option ⌥"),
     "ctrl+shift": isolate_ltr("Control ⌃ + Shift ⇧"),
+    "mic": f"زر المايك ({isolate_ltr('F5')})",
 }
 
 # ---- OpenRouter rephrase (Phase 6) -----------------------------------------

@@ -707,6 +707,7 @@ check(mic_log == ["enable"] and ctl._hotkey.combo == "vk:79", f"... taken from m
 check(page.mic_key_note.isVisible() and not page.fn_warning.isVisible() and not recorder_widget.isVisible(),
       "... its note shows, the recorder does not")
 check("F5" in shown_keys()[0] and "F5" in shown_keys()[1], "... Home and tray name it")
+check("🎤" not in "".join(shown_keys()) and home.hotkey_cap.mic, "... with Apple's microphone symbol, not an emoji")
 sm.update(language="ar")
 check(mic_log == ["enable"], "an unrelated change does nothing again")
 ctl.set_enabled(False)
@@ -714,6 +715,7 @@ check(mic_log[-1] == "disable", "dictation off in the tray: the key goes back to
 ctl.set_enabled(True)
 check(mic_log[-1] == "enable", "... and on again")
 choose("fn")
+check(not home.hotkey_cap.mic, "the symbol goes with the key")
 check(mic_log[-1] == "disable" and ctl._hotkey.fn and sm.current.fn_key and not sm.current.mic_key, "mic key to Fn")
 choose("mic")
 check(mic_log[-1] == "enable" and not ctl._hotkey.fn, "Fn to mic key")

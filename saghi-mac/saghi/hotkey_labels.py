@@ -53,7 +53,7 @@ def hotkey_label(hotkey: str) -> str:
     if hotkey == FN_COMBO:  # internal name, not a shortcut string
         return "Fn"
     if hotkey == MIC_COMBO:  # as printed on the key
-        return "🎤 F5"
+        return "F5"
     tokens = parse_hotkey(hotkey)
     if not tokens:
         return ""
