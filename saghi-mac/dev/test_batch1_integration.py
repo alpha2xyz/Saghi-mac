@@ -10,9 +10,9 @@ LaunchAgent or real data dir.
   4. mute: every way a recording ends puts the sound back
   5. the bar's confirm / cancel buttons, also during a slow mic open
   6. Fn as the one dictation key: Home, tray and recorder
-  7. the wav's name in the history row
+  7. a wav that cannot be written loses nothing else
   8. the settings card: rows, Fn warning
-  9. the window and app.build(): History, crash recovery, quit
+  9. the window and app.build(): crash recovery, quit
 
 Run from saghi-mac/:
     QT_QPA_PLATFORM=offscreen PYTHONPATH=. SAGHI_DATA_DIR=$(mktemp -d) <venv>/bin/python dev/test_batch1_integration.py
@@ -194,7 +194,7 @@ def settle(seconds=0.05):
 
 # ---- 1. settings ------------------------------------------------------------
 print("--- 1. settings ---")
-NEW = ("fn_key", "mute_while_dictating", "recording_bar", "retranscribe_button")
+NEW = ("fn_key", "mute_while_dictating", "recording_bar")
 d = settings_module.Settings()
 check(all(getattr(d, n) is False for n in NEW), "the switches default to off")
 bad = settings_module._coerce({n: "yes" for n in NEW})
@@ -611,18 +611,10 @@ check(hk.calls == [] and hk.fn is False and shown() == saved, "no Fn on this pla
 sm.update(fn_key=False)
 hotkey_spec.fn_supported = lambda: True
 
-# ---- 7. recording name -------------------------------------------------------
-print("--- 7. recording linked to its row ---")
+# ---- 7. a failed wav ----------------------------------------------------------
+print("--- 7. a wav that cannot be written ---")
 history.clear_all()
 sm.update(save_recordings=True)
-fresh()
-press()
-release(1.0)
-done()
-row = history.latest()
-check(bool(row["audio_filename"]) and (paths.recordings_dir() / row["audio_filename"]).is_file(),
-      f"the row names its wav ({row['audio_filename']})")
-check(history.recording_for(row) == paths.recordings_dir() / row["audio_filename"], "recording_for finds it")
 _real_write = dictation_module.sf.write
 dictation_module.sf.write = lambda *a, **k: (_ for _ in ()).throw(OSError("disk full"))
 fresh()
@@ -630,13 +622,7 @@ press()
 release(1.0)
 done()
 dictation_module.sf.write = _real_write
-check(history.count() == 2 and history.latest()["audio_filename"] is None, "wav failed: the row is saved, unnamed")
-sm.update(save_recordings=False)
-fresh()
-press()
-release(1.0)
-done()
-check(history.count() == 3 and history.latest()["audio_filename"] is None, "saving off: no name")
+check(history.count() == 1 and not controller._busy, "the text is still saved and the next dictation can start")
 
 # quit
 sm.update(mute_while_dictating=True)
@@ -660,7 +646,7 @@ section = page.section_widget("dictation")
 section.resize(600, 1400)
 section.show()
 settle()
-switches = [page.fn_check, page.bar_check, page.mute_check, page.retry_check]
+switches = [page.fn_check, page.bar_check, page.mute_check]
 tops = [s.mapTo(section, s.rect().topLeft()).y() for s in switches]
 check(tops == sorted(tops), "rows in the agreed order")
 check(not any(s.isChecked() for s in switches), "all off")
@@ -676,7 +662,7 @@ for value, shown in ((0, False), (2, True), (0, False)):
     section.show()
     check(page.fn_warning.isVisible() is shown, f"re-read on show: globe action {value}")
 page.fn_check.setChecked(False)
-for switch, field in zip(switches, ("fn_key", "recording_bar", "mute_while_dictating", "retranscribe_button")):
+for switch, field in zip(switches, ("fn_key", "recording_bar", "mute_while_dictating")):
     switch.setChecked(True)
     check(getattr(sm.current, field) is True, f"the switch writes {field}")
     switch.setChecked(False)
@@ -704,13 +690,6 @@ sm.update(hotkey="vk:10")
 print("--- 9. window and app wiring ---")
 from saghi import engines  # noqa: E402
 from saghi.ui import app as app_module  # noqa: E402
-from saghi.ui.history_page import HistoryPage  # noqa: E402
-
-page_calls: list = []
-for cls, method in ((HistoryPage, "set_retry_context"), (HistoryPage, "set_retry_enabled"),
-                    (HistoryPage, "set_busy_check"), (HistoryPage, "shutdown")):
-    real = getattr(cls, method)
-    setattr(cls, method, lambda self, *a, _r=real, _n=method: (page_calls.append((_n, a)), _r(self, *a))[1])
 
 
 class _FakeApi:
@@ -729,23 +708,7 @@ log.clear()
 made = _FakeMute.made
 ctx = app_module.build([])
 check(log == [("recover",)] and _FakeMute.made == made + 1, "a leftover marker is recovered at start-up")
-done_names = [n for n, _ in page_calls]
-check(done_names == ["set_retry_context", "set_busy_check"], f"switches off: pages only get their context ({done_names})")
-page_calls.clear()
-ctx.settings_manager.update(retranscribe_button=True)
-check(page_calls == [("set_retry_enabled", (True,))], "switched on live")
-page_calls.clear()
-ctx.settings_manager.update(language="ar")
-check(page_calls == [], "not called again for an unrelated change")
-ctx.settings_manager.update(retranscribe_button=False)
-check(page_calls == [("set_retry_enabled", (False,))], "switched off live")
-busy = ctx.main_window.history_page._busy_check
-for status, expected in (("recording", True), ("processing", True), ("ready", False), ("error", False)):
-    ctx.dictation._status = status
-    check(busy() is expected, f"busy check while {status}: {expected}")
-page_calls.clear()
 ctx.quit()
-check("shutdown" in [n for n, _ in page_calls], "quit shuts the History page's retry down")
 marker.unlink()
 
 print(f"\nALL PASSED ({_checks} checks)")

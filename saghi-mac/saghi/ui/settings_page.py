@@ -589,10 +589,6 @@ class SettingsPage(QWidget):
             card, "mute_while_dictating", strings.SETTINGS_MUTE_LABEL, strings.SETTINGS_MUTE_HINT
         )
 
-        _row, self.retry_check = self._switch_row(
-            card, "retranscribe_button", strings.SETTINGS_RETRY_LABEL, strings.SETTINGS_RETRY_HINT
-        )
-
         # Qt sizes a short wrapped hint as two lines, and the card then gives that
         # spare line to its last row, splitting title from hint. A minimum width
         # (still fits the narrowest window) keeps the estimate to one line.

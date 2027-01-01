@@ -101,22 +101,12 @@ HISTORY_EXPORT_FILTER = "Text (*.txt)"
 HISTORY_CONFIRM_DELETE_TITLE = "حذف هذا النص؟"
 HISTORY_CONFIRM_DELETE_TEXT = "سيُحذف من السجل نهائيًا ولا يمكن استرجاعه."
 
-HISTORY_RETRY_BUTTON = "أعد التفريغ"
-HISTORY_RETRY_RUNNING = "جارٍ التفريغ…"
-HISTORY_RETRY_SOURCE_LABEL = "إعادة تفريغ"
-HISTORY_RETRY_NO_RECORDING = "ما فيه تسجيل محفوظ لهذا النص"
-HISTORY_RETRY_TOO_LONG = "التسجيل أطول من 5 دقائق"
-HISTORY_RETRY_BUSY = "انتظر لين يخلص الإملاء الحالي"
-HISTORY_RETRY_SAME = "طلع نفس النص، ما أضفنا شيء"
-HISTORY_RETRY_EMPTY = "ما طلع نص من التسجيل"
-HISTORY_RETRY_FAILED = "ما قدرنا نفرّغ التسجيل، جرّب مرة ثانية"
 
 HISTORY_SOURCE_LABELS = {
     "dictation": "إملاء",
     "filejob": "تفريغ ملف",
     "api": isolate_ltr("API"),
     "cli": "سطر الأوامر",
-    "retry": HISTORY_RETRY_SOURCE_LABEL,
 }
 
 
@@ -292,8 +282,6 @@ SETTINGS_BAR_LABEL = "شريط التسجيل"
 SETTINGS_BAR_HINT = "شريط صغير أسفل الشاشة وقت التسجيل، وفيه زر للإلغاء وزر للإنهاء."
 SETTINGS_MUTE_LABEL = "إسكات الأصوات وقت الإملاء"
 SETTINGS_MUTE_HINT = "يكتم صوت الماك وأنت تسجّل، ويرجّعه بعدها."
-SETTINGS_RETRY_LABEL = "إعادة التفريغ من السجل"
-SETTINGS_RETRY_HINT = f"تعيد تفريغ التسجيل بالعربي أو الإنجليزي. تحتاج «{SETTINGS_SAVE_RECORDINGS_LABEL}» مفعّل."
 SETTINGS_LANGUAGE_HINT = "اللغة التي تتكلم بها"
 SETTINGS_CLEANUP_HINT = "حذف كلمات التردد مثل «اممم» و«آه» من النص"
 SETTINGS_AUTOPASTE_HINT = "يُلصق النص مباشرة حيث تكتب، ويبقى أيضًا في الحافظة"

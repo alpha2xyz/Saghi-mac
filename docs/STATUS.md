@@ -21,7 +21,8 @@ Newest first. Every session adds an entry before it ends.
 - Suite with the installed app's Python: 45 of 46 pass; `test_gui_apiserver` fails only because the running Saghi holds the API port. `test_paste_unit`, `test_e2e_dictation`, `test_dictation_flow` not run.
 - Not verified: a physical Fn press, Bluetooth or unplugged outputs, a frozen UI with the native event loop.
 - Known: an Fn press of about 0.2 to 0.55 s counts as a tap. A retry in the same language gives the same text unless the dictionary or cleanup changed.
-- The owner tried it (from source, 2027-01-01): Fn tap and hold, the bar's buttons and mute all good with a real finger on Fn. Changed after it: Fn now replaces the saved shortcut instead of joining it; the bar floats 2 cm above the bottom of the screen instead of opening from the notch (`ui/notch.py` became `ui/recording_bar.py`); "paste last dictation" and "last dictations on Home" are deleted. Open question: whether "transcribe again" stays.
+- The owner tried it (from source, 2027-01-01): Fn tap and hold, the bar's buttons and mute all good with a real finger on Fn. Changed after it: Fn now replaces the saved shortcut instead of joining it; the bar floats 2 cm above the bottom of the screen instead of opening from the notch (`ui/notch.py` became `ui/recording_bar.py`).
+- **Deleted at the owner's request, with their tests:** "paste last dictation", "last dictations on Home", "transcribe again" (so `history.py` and `ui/history_page.py` are as on main, and the wav is written after the row as before). The feature list above describes the first version; what remains is Fn, the floating bar and mute.
 - Next: batch 2 (live typing, learning from corrections, ready texts). Batch 3 (large language model) is dropped by the owner's decision.
 
 ## 2026-12-31 - Root cause of the stuck microphone, fixed (PR 34, merged and installed as 0.4.0.7)

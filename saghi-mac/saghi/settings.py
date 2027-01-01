@@ -98,8 +98,6 @@ page):
                                     recording (system_mute.py)
     recording_bar           bool  default False -- a floating bar with
                                     cancel / confirm buttons while recording
-    retranscribe_button     bool  default False -- "transcribe again" on the
-                                    History page (needs save_recordings)
 """
 
 from __future__ import annotations
@@ -160,7 +158,6 @@ class Settings:
     fn_key: bool = False
     mute_while_dictating: bool = False
     recording_bar: bool = False
-    retranscribe_button: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -228,7 +225,6 @@ def _coerce(data: dict) -> Settings:
         "fn_key",
         "mute_while_dictating",
         "recording_bar",
-        "retranscribe_button",
     ):
         if not isinstance(getattr(s, bool_field), bool):
             setattr(s, bool_field, getattr(defaults, bool_field))
