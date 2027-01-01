@@ -94,6 +94,9 @@ page):
     fn_key                  bool  default False -- Fn alone is the dictation
                                     key; the saved hotkey does nothing while
                                     this is on (macOS only)
+    mic_key                 bool  default False -- the same for the microphone
+                                    key, F5 without Fn (mic_key.py, macOS only);
+                                    fn_key wins if a file has both
     mute_while_dictating    bool  default False -- mute the Mac's output while
                                     recording (system_mute.py)
     recording_bar           bool  default False -- a floating bar with
@@ -156,6 +159,7 @@ class Settings:
     gguf_variant: str = "fast"
     minutes_model: str = ""
     fn_key: bool = False
+    mic_key: bool = False
     mute_while_dictating: bool = False
     recording_bar: bool = False
 
@@ -223,11 +227,14 @@ def _coerce(data: dict) -> Settings:
         "auto_check_updates",
         "glass_effect",
         "fn_key",
+        "mic_key",
         "mute_while_dictating",
         "recording_bar",
     ):
         if not isinstance(getattr(s, bool_field), bool):
             setattr(s, bool_field, getattr(defaults, bool_field))
+    if s.fn_key:
+        s.mic_key = False
 
     return s
 

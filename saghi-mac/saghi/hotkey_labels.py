@@ -8,7 +8,7 @@ codes), so it does not follow the user's input language.
 
 from __future__ import annotations
 
-from .hotkey_spec import FN_COMBO, family_of, parse_hotkey, vk_of
+from .hotkey_spec import FN_COMBO, MIC_COMBO, family_of, parse_hotkey, vk_of
 
 _SYMBOLS = {"ctrl": "⌃", "alt": "⌥", "cmd": "⌘", "shift": "⇧"}
 
@@ -52,6 +52,8 @@ def hotkey_label(hotkey: str) -> str:
     """'ctrl+alt' -> '⌃⌥', 'alt_r' -> 'Right ⌥', 'cmd+vk:49' -> '⌘ + Space'."""
     if hotkey == FN_COMBO:  # internal name, not a shortcut string
         return "Fn"
+    if hotkey == MIC_COMBO:  # as printed on the key
+        return "🎤 F5"
     tokens = parse_hotkey(hotkey)
     if not tokens:
         return ""

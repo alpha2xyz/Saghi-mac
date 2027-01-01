@@ -51,7 +51,6 @@ from ..hotkey_labels import hotkey_label
 from ..hotkey_spec import (
     DEFAULT_HOTKEY,
     ESC_VK,
-    FN_COMBO,
     MODIFIER_VK_TO_TOKEN,
     active_hotkey,
     family_of,
@@ -371,11 +370,29 @@ class SettingsPage(QWidget):
         hotkey_col = QVBoxLayout(hotkey_box)
         hotkey_col.setContentsMargins(0, 0, 0, 0)
         hotkey_col.setSpacing(4)
-        hotkey_col.addWidget(self.hotkey_recorder)
+        self.key_combo = QComboBox()
+        for value, text in (
+            ("fn", strings.DICTATION_KEY_FN),
+            ("mic", strings.DICTATION_KEY_MIC),
+            ("custom", strings.DICTATION_KEY_CUSTOM),
+        ):
+            self.key_combo.addItem(text, value)
+        self._set_combo_by_data(self.key_combo, "fn" if s.fn_key else "mic" if s.mic_key else "custom", 2)
+        hotkey_col.addWidget(self.key_combo)
+        hotkey_col.addWidget(self.hotkey_recorder, 0, Qt.AlignmentFlag.AlignHCenter)
         hotkey_col.addWidget(self.hotkey_reset_btn, 0, Qt.AlignmentFlag.AlignHCenter)
         hotkey_col.addWidget(self.hotkey_note)
         self._refresh_hotkey_widgets()
-        dictation.add_row(strings.SETTINGS_HOTKEY_LABEL, hotkey_box, strings.SETTINGS_HOTKEY_HINT)
+        key_row = dictation.add_row(strings.SETTINGS_HOTKEY_LABEL, hotkey_box, strings.SETTINGS_HOTKEY_HINT)
+        self.fn_warning = widgets.label(strings.SETTINGS_FN_WARNING, "warningText", wrap=True)
+        self.mic_key_note = widgets.label(strings.SETTINGS_MIC_KEY_NOTE, "rowHint", wrap=True)
+        key_texts = key_row.layout().itemAt(0).layout()
+        for note in (self.fn_warning, self.mic_key_note):
+            key_texts.addWidget(note)
+        key_texts.insertStretch(0)  # keep title and hint together beside the taller recorder
+        key_texts.addStretch()
+        self.key_combo.currentIndexChanged.connect(self._on_key_choice)
+        self._refresh_key_notes()
 
         # Bound like every other bool; getattr keeps the page working with a
         # Settings object that predates the field.
@@ -577,10 +594,6 @@ class SettingsPage(QWidget):
     def _build_extras(self, s) -> widgets.SettingsCard:
         card = widgets.SettingsCard()
 
-        fn_row, self.fn_check = self._switch_row(card, "fn_key", strings.SETTINGS_FN_LABEL, strings.SETTINGS_FN_HINT)
-        self.fn_warning = widgets.label(strings.SETTINGS_FN_WARNING, "warningText", wrap=True)
-        fn_row.layout().itemAt(0).layout().addWidget(self.fn_warning)
-
         _row, self.live_typing_check = self._switch_row(
             card, "live_typing", strings.SETTINGS_LIVE_TYPING_LABEL, strings.SETTINGS_LIVE_TYPING_HINT
         )
@@ -595,8 +608,6 @@ class SettingsPage(QWidget):
         for hint in card.findChildren(QLabel, "rowHint"):
             hint.setMinimumWidth(_HINT_MIN_WIDTH)
 
-        self.fn_check.toggled.connect(self._on_fn_toggled)
-        self.refresh_fn_warning()
         self._sections["dictation"].installEventFilter(self)
         return card
 
@@ -604,17 +615,21 @@ class SettingsPage(QWidget):
         # This page object is never shown itself: its "dictation" group is.
         # WindowActivate: coming back from System Settings with the page open.
         if event.type() in (QEvent.Type.Show, QEvent.Type.WindowActivate) and obj is self._sections.get("dictation"):
-            self.refresh_fn_warning()
+            self._refresh_key_notes()
         return super().eventFilter(obj, event)
 
-    def refresh_fn_warning(self) -> None:
-        """Shown while Fn is on, unless macOS is set to do nothing with the Fn / Globe key."""
-        self.fn_warning.setVisible(self.fn_check.isChecked() and hotkey_module.globe_key_action() != 0)
+    def _refresh_key_notes(self) -> None:
+        """The Fn warning shows unless macOS is set to do nothing with the Fn / Globe key."""
+        choice = self.key_combo.currentData()
+        self.fn_warning.setVisible(choice == "fn" and hotkey_module.globe_key_action() != 0)
+        self.mic_key_note.setVisible(choice == "mic")
 
-    def _on_fn_toggled(self, _on: bool) -> None:
-        self.hotkey_recorder.cancel_recording()  # a disabled recorder must not keep the hotkey paused
+    def _on_key_choice(self, _index: int) -> None:
+        self.hotkey_recorder.cancel_recording()  # a hidden recorder must not keep the hotkey paused
+        choice = self.key_combo.currentData()
+        self._sm.update(fn_key=choice == "fn", mic_key=choice == "mic")
         self._refresh_hotkey_widgets()
-        self.refresh_fn_warning()
+        self._refresh_key_notes()
 
     # ---- helpers ----------------------------------------------------------
 
@@ -668,10 +683,10 @@ class SettingsPage(QWidget):
         self.hotkey_note.setVisible(bool(text))
 
     def _refresh_hotkey_widgets(self) -> None:
-        # With Fn as the dictation key the saved shortcut is kept but inert.
-        fn = active_hotkey(self._sm.current) == FN_COMBO
-        self.hotkey_recorder.setEnabled(not fn)
-        self.hotkey_reset_btn.setVisible(not fn and self._sm.current.hotkey != DEFAULT_HOTKEY)
+        # With Fn or the mic key chosen the saved shortcut is kept but inert.
+        custom = not (self._sm.current.fn_key or self._sm.current.mic_key)
+        self.hotkey_recorder.setVisible(custom)
+        self.hotkey_reset_btn.setVisible(custom and self._sm.current.hotkey != DEFAULT_HOTKEY)
         self._set_hotkey_message("")
 
     # ---- mic test -----------------------------------------------------------

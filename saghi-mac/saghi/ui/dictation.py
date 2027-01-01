@@ -76,11 +76,11 @@ import numpy as np
 import soundfile as sf
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal
 
-from .. import history, livetype, openrouter, paste, paste_probe, paths, system_mute
+from .. import history, livetype, mic_key, openrouter, paste, paste_probe, paths, system_mute
 from .. import recorder as recorder_module
 from ..cleanup import finish_dictation
 from ..hotkey import HotkeyListener
-from ..hotkey_spec import FN_COMBO, active_hotkey
+from ..hotkey_spec import FN_COMBO, MIC_COMBO, active_hotkey, listener_combo
 from ..recorder import Recorder, is_builtin_name, is_silent
 from ..settings import VALID_PILL_MODES, SettingsManager
 from . import sounds, strings
@@ -231,7 +231,7 @@ class DictationController(QObject):
         self.recorder = Recorder()
         self.indicator = RecordingBar()
         self._hotkey = HotkeyListener(
-            combo=settings_manager.current.hotkey,
+            combo=listener_combo(settings_manager.current),
             on_hold_started=self._hold_started_raw.emit,
             on_hold_ended=self._hold_ended_raw.emit,
             on_cancelled=self._cancelled_raw.emit,
@@ -277,6 +277,7 @@ class DictationController(QObject):
         # Optional features: what is applied now, so a settings change only
         # touches what changed, and with a switch off nothing is called.
         self._fn_applied = False
+        self._mic_key_applied = False
         self._bar_applied = False
         # SystemMute is built on first use only; _muting = the current
         # recording asked it to mute and has not ended yet.
@@ -323,6 +324,8 @@ class DictationController(QObject):
 
     def start(self) -> None:
         """Start the global hotkey listener and show the idle pill. Call once, at app startup."""
+        if not self._mic_key_applied:
+            mic_key.disable()  # left behind by a crash; nothing to do without its marker
         if self._enabled:
             self._hotkey.start()
         # Configured in __init__; hiding is what puts the pill at rest, which
@@ -336,6 +339,7 @@ class DictationController(QObject):
         self._stop_done = False
         self._stopped = True
         self._hotkey.stop()
+        self._sync_mic_key()
         self._cancel_requested = True  # a slow mic open still pending closes itself
         self._latched = False
         self._drop_live()
@@ -385,6 +389,7 @@ class DictationController(QObject):
     def set_enabled(self, enabled: bool) -> None:
         """Tray menu toggle (strings.TRAY_DICTATION_TOGGLE, checkable, default on)."""
         self._enabled = enabled
+        self._sync_mic_key()
         if enabled:
             self._hotkey.start()
         else:
@@ -493,8 +498,10 @@ class DictationController(QObject):
         if QThread.currentThread() is not self.thread():
             self._settings_raw.emit(settings)  # shortcuts and widgets: main thread only
             return
-        if settings.hotkey != self._hotkey.combo:
-            self._hotkey.set_combo(settings.hotkey)
+        combo = listener_combo(settings)
+        if combo != self._hotkey.combo:
+            self._hotkey.set_combo(combo)
+            self._keep_recording_without_its_key()
         self._apply_pill_settings(settings)
         self._apply_features(settings)
 
@@ -507,12 +514,11 @@ class DictationController(QObject):
             try:
                 self._hotkey.set_fn_enabled(use_fn)
                 self._fn_applied = use_fn
-                # The old key's release will never arrive now: a recording it
-                # was holding stays on until the new key, Esc or the bar.
-                if self._recording_active or self._open_token is not None:
-                    self._latched = True
+                self._keep_recording_without_its_key()
             except Exception:  # noqa: BLE001
                 logger.exception("Could not switch the Fn key")
+
+        self._sync_mic_key()
 
         if settings.recording_bar != self._bar_applied:
             try:
@@ -523,6 +529,26 @@ class DictationController(QObject):
 
         if self._muting and not settings.mute_while_dictating:
             self._end_recording_sound(None)  # switched off mid-recording: sound back now
+
+    def _keep_recording_without_its_key(self) -> None:
+        """The old key's release will never arrive now: a recording it was
+        holding stays on until the new key, Esc or the bar."""
+        if self._recording_active or self._open_token is not None:
+            self._latched = True
+
+    def _sync_mic_key(self) -> None:
+        """Take the mic key from macOS only while it is the dictation key and Saghi listens."""
+        want = self._enabled and not self._stopped and active_hotkey(self._settings_manager.current) == MIC_COMBO
+        if want == self._mic_key_applied:
+            return
+        try:
+            if want:
+                self._mic_key_applied = mic_key.enable()
+            else:
+                mic_key.disable()
+                self._mic_key_applied = False
+        except Exception:  # noqa: BLE001
+            logger.exception("Could not switch the mic key")
 
     def _mute_instance(self) -> system_mute.SystemMute:
         if self._mute is None:

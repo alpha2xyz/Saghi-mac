@@ -2,6 +2,15 @@
 
 Newest first. Every session adds an entry before it ends.
 
+## 2027-01-01 - Choose the dictation key: Fn, mic key or a custom shortcut (branch `feat/dictation-key`, off `feat/batch-2`, NOT merged, NOT installed)
+**Area:** new `saghi/mic_key.py`, `dev/test_mic_key.py`; `hotkey_spec.py`, `hotkey_labels.py`, `settings.py`, `ui/dictation.py`, `ui/settings_page.py`, `ui/strings.py`, `dev/test_batch1_integration.py`.
+
+- Settings > Dictation > "dictation key" is now one list: Fn, mic key (F5 without Fn), or a shortcut the user records. It replaces the Fn switch under "extras". New setting `mic_key`; `fn_key` and `hotkey` keep their meaning.
+- The mic key does not send F5: the keyboard turns it into the "voice command" consumer key (checked in this Mac's keyboard map), which opens Apple dictation or Siri. While it is chosen, Saghi maps it to F18 with `hidutil` and listens for F18. Fn+F5 stays F5. In memory only: given back on quit, on "dictation off" and when another key is chosen; a marker file undoes it after a crash. Other mappings the user has are kept.
+- Suite with the installed app's Python: 46 of 47 pass; `test_gui_apiserver` fails only because the running Saghi holds the API port. `test_paste_unit`, `test_e2e_dictation`, `test_dictation_flow` not run. Real `hidutil` on and off checked on the owner's Mac.
+- Not verified: a physical press of the mic key; a keyboard connected after Saghi started (the mapping may not reach it until the key is chosen again).
+- Deleted: a login item and a system-wide remap this session had first set up outside the app.
+
 ## 2026-12-31 - Batch 2, live typing back (branch `feat/batch-2`, on top of batch 1)
 **Area:** merge of `feat/live-typing`; `livetype.py`, `ui/dictation.py`, `ui/settings_page.py`, `ui/strings.py`, `dev/test_live_typing.py`.
 

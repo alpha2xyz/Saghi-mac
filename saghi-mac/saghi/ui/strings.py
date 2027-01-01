@@ -188,7 +188,7 @@ def _format_duration(seconds: float) -> str:
 
 # ---- settings page --------------------------------------------------------
 
-SETTINGS_HOTKEY_LABEL = "الاختصار"
+SETTINGS_HOTKEY_LABEL = "زر الإملاء"
 SETTINGS_MIC_LABEL = "الميكروفون"
 SETTINGS_CLEANUP_LABEL = "مستوى التنظيف"
 SETTINGS_LANGUAGE_LABEL = "لغة التفريغ"
@@ -265,8 +265,13 @@ SETTINGS_HOTKEY_HINT = "اضغطه مرة للبدء ومرة للصق، أو م
 # ---- settings: optional extras (all off by default) -------------------
 
 SETTINGS_SECTION_EXTRAS = "ميزات إضافية"
-SETTINGS_FN_LABEL = f"زر {isolate_ltr('Fn')} للإملاء"
-SETTINGS_FN_HINT = f"يصير زر {isolate_ltr('Fn')} هو زر الإملاء بدل اختصارك الحالي. اقفله ويرجع اختصارك."
+DICTATION_KEY_FN = f"زر اللغة ({isolate_ltr('Fn')})"
+DICTATION_KEY_MIC = f"زر المايك ({isolate_ltr('F5')})"
+DICTATION_KEY_CUSTOM = "اختصار تختاره"
+SETTINGS_MIC_KEY_NOTE = (
+    f"زر المايك لحاله يشغّل صاغي بدل إملاء Apple وSiri. ومع {isolate_ltr('Fn')} يبقى {isolate_ltr('F5')}. "
+    "يرجع لأصله إذا قفلت صاغي."
+)
 
 
 def _menu_name(name: str) -> str:

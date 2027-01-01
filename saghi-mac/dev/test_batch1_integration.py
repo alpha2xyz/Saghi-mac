@@ -594,6 +594,7 @@ def shown():
     return home.hotkey_cap.text(), tray._hint_action.text()
 
 
+shown_keys = shown  # the name is reused below
 saved = shown()
 check("Fn" not in saved[0] + saved[1], "Fn off: Home and tray show the saved shortcut")
 sm.update(fn_key=True)
@@ -646,43 +647,88 @@ section = page.section_widget("dictation")
 section.resize(600, 1400)
 section.show()
 settle()
-switches = [page.fn_check, page.bar_check, page.mute_check]
+
+
+def choose(key):
+    page.key_combo.setCurrentIndex(page.key_combo.findData(key))
+
+
+switches = [page.key_combo, page.bar_check, page.mute_check]
 tops = [s.mapTo(section, s.rect().topLeft()).y() for s in switches]
 check(tops == sorted(tops), "rows in the agreed order")
-check(not any(s.isChecked() for s in switches), "all off")
+check(page.key_combo.currentData() == "custom" and not any(s.isChecked() for s in switches[1:]), "all off")
 check(not page.fn_warning.isVisible(), "no Fn warning while Fn is off")
-page.fn_check.setChecked(True)
+choose("fn")
 check(page.fn_warning.isVisible(), "Fn switched on: warning while the Globe setting is unset")
-page.fn_check.setChecked(False)
+choose("custom")
 check(not page.fn_warning.isVisible(), "Fn switched off: the warning goes")
-page.fn_check.setChecked(True)
+choose("fn")
 for value, shown in ((0, False), (2, True), (0, False)):
     globe["value"] = value
     section.hide()
     section.show()
     check(page.fn_warning.isVisible() is shown, f"re-read on show: globe action {value}")
-page.fn_check.setChecked(False)
-for switch, field in zip(switches, ("fn_key", "recording_bar", "mute_while_dictating")):
+choose("custom")
+for switch, field in zip(switches[1:], ("recording_bar", "mute_while_dictating")):
     switch.setChecked(True)
     check(getattr(sm.current, field) is True, f"the switch writes {field}")
     switch.setChecked(False)
 
 recorder_widget = page.hotkey_recorder
-check(recorder_widget.isEnabled() and page.hotkey_reset_btn.isVisible() and page.hotkey_note.isVisible(),
+check(recorder_widget.isVisible() and page.hotkey_reset_btn.isVisible() and page.hotkey_note.isVisible(),
       "Fn off: recorder, reset link and the bare-key warning")
 captures: list = []
 page.hotkey_capture_changed.connect(captures.append)
 recorder_widget.start_recording()
-page.fn_check.setChecked(True)
-check(not recorder_widget.isEnabled() and not recorder_widget.is_recording and captures[-1] is False,
-      "Fn on: recorder disabled, a recording in progress is dropped and the hotkey unpaused")
+choose("fn")
+check(not recorder_widget.isVisible() and not recorder_widget.is_recording and captures[-1] is False,
+      "Fn on: recorder hidden, a recording in progress is dropped and the hotkey unpaused")
 check(not page.hotkey_reset_btn.isVisible() and not page.hotkey_note.isVisible() and sm.current.hotkey == "vk:10",
       "... no reset link or warning, the saved shortcut untouched")
 start_page = SettingsPage(sm)
-check(not start_page.hotkey_recorder.isEnabled(), "built with Fn on: disabled from the start")
-page.fn_check.setChecked(False)
-check(recorder_widget.isEnabled() and page.hotkey_reset_btn.isVisible() and page.hotkey_note.isVisible(),
+check(start_page.hotkey_recorder.isHidden() and start_page.key_combo.currentData() == "fn",
+      "built with Fn on: recorder hidden from the start")
+choose("custom")
+check(recorder_widget.isVisible() and page.hotkey_reset_btn.isVisible() and page.hotkey_note.isVisible(),
       "Fn off again: everything back")
+
+# the mic key choice, with hidutil replaced
+from saghi import mic_key  # noqa: E402
+
+mic_log: list = []
+mic_key.enable = lambda: (mic_log.append("enable"), True)[1]
+mic_key.disable = lambda: mic_log.append("disable")
+ctl = dictation_module.DictationController(engine, engine_status, sm)
+ctl.start()
+mic_log.clear()
+choose("mic")
+check(sm.current.mic_key and not sm.current.fn_key, "mic key chosen: saved")
+check(mic_log == ["enable"] and ctl._hotkey.combo == "vk:79", f"... taken from macOS and listened for (got {mic_log})")
+check(page.mic_key_note.isVisible() and not page.fn_warning.isVisible() and not recorder_widget.isVisible(),
+      "... its note shows, the recorder does not")
+check("F5" in shown_keys()[0] and "F5" in shown_keys()[1], "... Home and tray name it")
+sm.update(language="ar")
+check(mic_log == ["enable"], "an unrelated change does nothing again")
+ctl.set_enabled(False)
+check(mic_log[-1] == "disable", "dictation off in the tray: the key goes back to macOS")
+ctl.set_enabled(True)
+check(mic_log[-1] == "enable", "... and on again")
+choose("fn")
+check(mic_log[-1] == "disable" and ctl._hotkey.fn and sm.current.fn_key and not sm.current.mic_key, "mic key to Fn")
+choose("mic")
+check(mic_log[-1] == "enable" and not ctl._hotkey.fn, "Fn to mic key")
+ctl._recording_active = True
+choose("custom")
+check(mic_log[-1] == "disable" and ctl._hotkey.combo == "vk:10" and ctl._latched,
+      "back to the saved shortcut; a recording under way stays endable")
+ctl._recording_active = ctl._latched = False
+choose("mic")
+ctl.stop()
+check(mic_log[-1] == "disable", "quit gives the key back")
+sm._listeners.remove(ctl._on_settings_changed)
+choose("custom")
+both = settings_module._coerce({"fn_key": True, "mic_key": True})
+check(both.fn_key and not both.mic_key, "a file with both keys: Fn wins")
 section.hide()
 sm.update(hotkey="vk:10")
 
